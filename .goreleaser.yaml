@@ -1,0 +1,29 @@
+# Release builds: macOS and Linux, amd64 and arm64, with the UI embedded.
+version: 2
+project_name: plumb
+
+before:
+  hooks:
+    - sh -c "cd web && npm ci && npm run build"
+
+builds:
+  - main: ./cmd/plumb
+    binary: plumb
+    env: [CGO_ENABLED=0]
+    tags: [embedui]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [README.md, examples/**/*]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]

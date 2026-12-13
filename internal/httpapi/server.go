@@ -1,0 +1,255 @@
+// Package httpapi exposes plumb's JSON API and serves the embedded UI.
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"reflect"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/akyrey/plumb/internal/awsx"
+	"github.com/akyrey/plumb/internal/catalog"
+	"github.com/akyrey/plumb/internal/config"
+	"github.com/akyrey/plumb/internal/fields"
+	"github.com/akyrey/plumb/internal/insights"
+	"github.com/akyrey/plumb/internal/livetail"
+	"github.com/akyrey/plumb/internal/personal"
+	"github.com/akyrey/plumb/internal/query"
+)
+
+// TokenHeader carries the per-process session token on API calls.
+const TokenHeader = "X-Plumb-Token"
+
+// tailPath is the Server-Sent Events route for Live Tail.
+const tailPath = "/api/tail"
+
+// catalogTTL is how long discovered log groups are cached.
+const catalogTTL = 5 * time.Minute
+
+// LogsAPI is everything plumb needs from the CloudWatch Logs client.
+type LogsAPI interface {
+	catalog.Lister
+	insights.API
+}
+
+// Deps are the server's collaborators.
+type Deps struct {
+	ConfigDir string
+	Logs      LogsAPI
+	STS       awsx.IdentityGetter
+	Region    string
+	Store     *personal.Store
+	Tail      livetail.Starter
+	// UI is the built frontend; nil serves a placeholder page.
+	UI  fs.FS
+	Now func() time.Time
+	// Token authenticates API calls; generated when empty.
+	Token string
+}
+
+// state is everything derived from one loaded team config.
+type state struct {
+	cfg        *config.Config
+	compiler   *query.Compiler
+	classifier *fields.Classifier
+	runner     *insights.Service
+	translator *livetail.Translator
+}
+
+// Server is the HTTP API.
+type Server struct {
+	deps Deps
+
+	mu        sync.RWMutex
+	st        *state
+	cat       *catalog.Catalog
+	catLoaded time.Time
+}
+
+// New loads the team config and returns a Server.
+func New(deps Deps) (*Server, error) {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	if deps.Token == "" {
+		tok, err := newToken()
+		if err != nil {
+			return nil, err
+		}
+		deps.Token = tok
+	}
+	s := &Server{deps: deps}
+	if _, err := s.reload(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Token returns the session token the UI must send.
+func (s *Server) Token() string { return s.deps.Token }
+
+func newToken() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate session token: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// reload re-reads the team config. On error the previous state is kept.
+func (s *Server) reload() (*state, error) {
+	cfg, err := config.Load(s.deps.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	cl := fields.NewClassifier(cfg)
+	st := &state{
+		cfg:        cfg,
+		compiler:   query.NewCompiler(cfg),
+		classifier: cl,
+		runner:     insights.NewService(s.deps.Logs, cl),
+		translator: livetail.NewTranslator(cfg),
+	}
+	s.mu.Lock()
+	if s.st != nil && !sameDiscovery(s.st.cfg, cfg) {
+		s.cat = nil // pattern, Apps or Environments changed: rediscover
+	}
+	s.st = st
+	s.mu.Unlock()
+	return st, nil
+}
+
+// sameDiscovery reports whether two configs discover the same Catalog.
+func sameDiscovery(a, b *config.Config) bool {
+	return a.LogGroupPattern == b.LogGroupPattern &&
+		reflect.DeepEqual(a.Apps, b.Apps) &&
+		reflect.DeepEqual(a.Environments, b.Environments)
+}
+
+func (s *Server) state() *state {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.st
+}
+
+// catalog returns the cached Catalog, refreshing it when stale or forced.
+func (s *Server) catalog(ctx context.Context, force bool) (catalog.Catalog, error) {
+	s.mu.RLock()
+	cached, at := s.cat, s.catLoaded
+	s.mu.RUnlock()
+	if cached != nil && !force && s.deps.Now().Sub(at) < catalogTTL {
+		return *cached, nil
+	}
+	cat, err := catalog.Discover(ctx, s.deps.Logs, s.state().cfg)
+	if err != nil {
+		return catalog.Catalog{}, err
+	}
+	s.mu.Lock()
+	s.cat, s.catLoaded = &cat, s.deps.Now()
+	s.mu.Unlock()
+	return cat, nil
+}
+
+// Handler returns the root HTTP handler.
+func (s *Server) Handler() http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/bootstrap", s.handleBootstrap)
+	api.HandleFunc("GET /api/catalog", s.handleCatalog)
+	api.HandleFunc("POST /api/config/reload", s.handleReload)
+	api.HandleFunc("POST /api/compile", s.handleCompile)
+	api.HandleFunc("POST /api/runs", s.handleStartRun)
+	api.HandleFunc("GET /api/runs/{id}", s.handlePollRun)
+	api.HandleFunc("DELETE /api/runs/{id}", s.handleStopRun)
+	api.HandleFunc("POST /api/request-sets", s.handleRequestSet)
+	api.HandleFunc("POST /api/saved-queries", s.handleSaveQuery)
+	api.HandleFunc("POST /api/tail/preview", s.handleTailPreview)
+	api.HandleFunc("GET "+tailPath, s.handleTail)
+	api.HandleFunc("GET /api/history", s.handleHistory)
+	api.HandleFunc("GET /api/trails", s.handleTrails)
+	api.HandleFunc("POST /api/trails", s.handleSaveTrail)
+	api.HandleFunc("DELETE /api/trails/{id}", s.handleDeleteTrail)
+	api.HandleFunc("PUT /api/favourites/{id}", s.handleFavourite(true))
+	api.HandleFunc("DELETE /api/favourites/{id}", s.handleFavourite(false))
+
+	root := http.NewServeMux()
+	root.Handle("/api/", s.requireToken(api))
+	root.Handle("/", s.uiHandler())
+	return localOnly(root)
+}
+
+// localOnly rejects requests whose Host is not a loopback name, which
+// defeats DNS-rebinding attacks against the local server.
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if host != "localhost" && host != "127.0.0.1" && host != "::1" && host != "[::1]" {
+			http.Error(w, "plumb only answers on localhost", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireToken checks the session token (header, or query param for
+// EventSource which cannot set headers).
+func (s *Server) requireToken(next http.Handler) http.Handler {
+	want := []byte(s.deps.Token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.Header.Get(TokenHeader)
+		if got == "" && r.URL.Path == tailPath {
+			// EventSource cannot set headers: only the SSE route accepts the
+			// token as a query parameter.
+			got = r.URL.Query().Get("token")
+		}
+		if subtle.ConstantTimeCompare([]byte(got), want) != 1 {
+			fail(w, http.StatusUnauthorized, CodeUnauthorized, "missing or invalid session token: reload the page")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+const placeholderPage = `<!doctype html><meta charset="utf-8"><title>plumb</title>
+<body style="font-family:system-ui;padding:2rem"><h1>plumb</h1>
+<p>The UI was not built into this binary. Run <code>make build</code> (or <code>make dev</code> for development).</p>`
+
+// uiHandler serves the SPA, injecting the session token into index.html.
+func (s *Server) uiHandler() http.Handler {
+	if s.deps.UI == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, placeholderPage)
+		})
+	}
+	files := http.FileServerFS(s.deps.UI)
+	index, err := fs.ReadFile(s.deps.UI, "index.html")
+	if err != nil {
+		slog.Error("embedded UI has no index.html", "err", err)
+	}
+	page := strings.Replace(string(index), "</head>",
+		fmt.Sprintf(`<meta name="plumb-token" content="%s"></head>`, s.deps.Token), 1)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/")
+		if path != "" && path != "index.html" {
+			if _, err := fs.Stat(s.deps.UI, path); err == nil {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprint(w, page)
+	})
+}

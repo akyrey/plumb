@@ -1,0 +1,106 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { session } from './lib/session.svelte';
+  import Header from './components/Header.svelte';
+  import Sidebar from './components/Sidebar.svelte';
+  import Breadcrumbs from './components/Breadcrumbs.svelte';
+  import StepEditor from './components/StepEditor.svelte';
+  import Histogram from './components/Histogram.svelte';
+  import Results from './components/Results.svelte';
+  import LiveTail from './components/LiveTail.svelte';
+  import ValueMenu from './components/ValueMenu.svelte';
+  import Overlays from './components/Overlays.svelte';
+  import Splitter from './components/Splitter.svelte';
+  import { layout } from './lib/layout.svelte';
+
+  let sidebarEl: HTMLDivElement | undefined = $state();
+  let editorEl: HTMLDivElement | undefined = $state();
+  let tailEl: HTMLDivElement | undefined = $state();
+
+  onMount(() => {
+    session.init();
+  });
+
+  const boot = $derived(session.boot);
+</script>
+
+<div class="app" class:danger={session.danger}>
+  {#if session.danger}
+    <div class="prod-banner" role="alert">
+      PRODUCTION: {session.environment?.label} · queries here scan production logs
+    </div>
+  {/if}
+  {#if !boot}
+    <div class="center">
+      {#if session.bootError}
+        <div class="err-box">{session.bootError}</div>
+      {:else}
+        <span class="muted">Loading…</span>
+      {/if}
+    </div>
+  {:else}
+    <Header />
+    {#if boot.configError}
+      <div class="warn-box banner">
+        <strong>Team config has errors, so the last valid version is still in use.</strong>
+        <pre class="mono">{boot.configError}</pre>
+      </div>
+    {/if}
+    {#if boot.identityError || boot.catalogError}
+      <div class="err-box banner">
+        <strong>{boot.identityError?.code === 'credentials' || boot.catalogError?.code === 'credentials' ? 'AWS credentials' : 'AWS error'}:</strong>
+        {boot.identityError?.message ?? boot.catalogError?.message}
+        <button onclick={() => session.loadBootstrap(true).then(() => session.refresh())}>Retry</button>
+      </div>
+    {/if}
+    <div class="body">
+      <div class="side" bind:this={sidebarEl}><Sidebar /></div>
+      {#if !layout.collapsed('sidebar')}
+        <Splitter panel="sidebar" axis="x" label="Resize sidebar" measure={() => sidebarEl?.offsetWidth ?? 260} />
+      {/if}
+      <main>
+        {#if session.trail}
+          <Breadcrumbs />
+          <div class="slot" bind:this={editorEl}><StepEditor /></div>
+          {#if !layout.collapsed('editor')}
+            <Splitter panel="editor" axis="y" label="Resize query editor" measure={() => editorEl?.offsetHeight ?? 200} />
+          {/if}
+          <Histogram />
+          {#if !layout.collapsed('histogram')}
+            <Splitter panel="histogram" axis="y" label="Resize histogram" measure={() => 110} />
+          {/if}
+          <Results />
+          {#if session.tailOpen}
+            {#if !layout.collapsed('tail')}
+              <Splitter panel="tail" axis="y" invert label="Resize Live Tail" measure={() => tailEl?.offsetHeight ?? 280} />
+            {/if}
+            <div class="slot" bind:this={tailEl}><LiveTail /></div>
+          {/if}
+        {:else if boot.catalog}
+          <div class="err-box">
+            No log groups match <code>{boot.config.sources.length ? 'the logGroupPattern' : ''}</code> in this account/region. Check
+            <code>logGroupPattern</code> and <code>region</code> in plumb.yaml.
+          </div>
+        {/if}
+      </main>
+    </div>
+  {/if}
+  <ValueMenu />
+  <Overlays />
+</div>
+
+<style>
+  .app { display: flex; flex-direction: column; height: 100%; border-top: 3px solid transparent; }
+  .app.danger { border-top-color: var(--danger); }
+  .prod-banner {
+    background: var(--danger); color: #fff; font-weight: 600; text-align: center;
+    padding: 2px 8px; font-size: 12px; letter-spacing: 0.02em;
+  }
+  .center { display: grid; place-items: center; height: 100%; }
+  .banner { margin: 8px 12px 0; }
+  .banner pre { margin: 6px 0 0; white-space: pre-wrap; }
+  .body { flex: 1; display: flex; min-height: 0; }
+  .side { display: flex; flex-shrink: 0; min-height: 0; }
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow: auto; }
+  .slot { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+</style>

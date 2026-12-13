@@ -1,0 +1,333 @@
+// The Trail: an investigation's shared Context plus its ordered Drill-down
+// steps. Everything here is pure and immutable; the URL hash holds the
+// encoded Trail so a link reproduces the investigation (Q21).
+
+import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row, SavedQuery } from './types';
+import type { TimeRange } from './time';
+import { commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
+
+export const TRAIL_VERSION = 1;
+export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
+
+export interface TrailContext {
+  env: string;
+  apps: string[];
+  range: TimeRange;
+}
+
+export interface RequestSetInfo {
+  count: number;
+  total: number;
+  saturated: boolean;
+}
+
+export interface Step {
+  id: string;
+  label: string;
+  queryId?: string;
+  text: string;
+  params?: Param[];
+  paramValues?: Record<string, string>;
+  sources: string[];
+  filters: Filter[];
+  /** "entries" lists raw entries behind the step's filtering prefix. */
+  mode: 'query' | 'entries';
+  requestSet?: RequestSetInfo;
+  limit?: number;
+}
+
+export interface Trail {
+  v: number;
+  ctx: TrailContext;
+  steps: Step[];
+  cursor: number;
+}
+
+let counter = 0;
+export function newId(): string {
+  counter += 1;
+  return `${Date.now().toString(36)}${counter.toString(36)}`;
+}
+
+export function current(t: Trail): Step {
+  return t.steps[t.cursor];
+}
+
+/** Appends a step after the cursor, discarding any steps ahead of it. */
+export function push(t: Trail, step: Step): Trail {
+  return { ...t, steps: [...t.steps.slice(0, t.cursor + 1), step], cursor: t.cursor + 1 };
+}
+
+/** Replaces the current step (editing in place). */
+export function replaceCurrent(t: Trail, patch: Partial<Step>): Trail {
+  const steps = t.steps.map((s, i) => (i === t.cursor ? { ...s, ...patch } : s));
+  return { ...t, steps };
+}
+
+export function goTo(t: Trail, index: number): Trail {
+  if (index < 0 || index >= t.steps.length) return t;
+  return { ...t, cursor: index };
+}
+
+export function withContext(t: Trail, patch: Partial<TrailContext>): Trail {
+  return { ...t, ctx: { ...t.ctx, ...patch } };
+}
+
+export function stepFromSaved(q: SavedQuery, paramValues: Record<string, string> = {}): Step {
+  return {
+    id: newId(),
+    label: q.name,
+    queryId: q.id,
+    text: q.query,
+    params: q.params,
+    paramValues,
+    sources: q.sources ?? [],
+    filters: [],
+    mode: 'query',
+  };
+}
+
+export function adHocStep(text = DEFAULT_ENTRIES_TEXT): Step {
+  return { id: newId(), label: 'Ad-hoc query', text, sources: [], filters: [], mode: 'query' };
+}
+
+export function newTrail(ctx: TrailContext, step: Step): Trail {
+  return { v: TRAIL_VERSION, ctx, steps: [step], cursor: 0 };
+}
+
+export function toInput(s: Step): QueryInput {
+  return { text: s.text, params: s.params, paramValues: s.paramValues, sources: s.sources, filters: s.filters };
+}
+
+// ---------------------------------------------------------------- fields
+
+/** Finds the Canonical Field whose path for one of the sources is path. */
+export function canonicalFor(cfg: ConfigSummary, path: string, sources: string[]): string | undefined {
+  for (const [name, f] of Object.entries(cfg.canonicalFields)) {
+    for (const [src, p] of Object.entries(f.paths ?? {})) {
+      if (p === path && (sources.length === 0 || sources.includes(src))) return name;
+    }
+  }
+  return undefined;
+}
+
+/** Builds a filter, preferring the Canonical Field behind a raw path. */
+export function filterFor(cfg: ConfigSummary, path: string, value: string, op: Op, sources: string[]): Filter {
+  const canonical = canonicalFor(cfg, path, sources);
+  return canonical ? { field: canonical, op, values: [value] } : { field: path, raw: true, op, values: [value] };
+}
+
+export function fieldLabel(cfg: ConfigSummary, f: Filter): string {
+  if (f.raw) return f.field;
+  return cfg.canonicalFields[f.field]?.label ?? f.field;
+}
+
+export function describeFilter(cfg: ConfigSummary, f: Filter): string {
+  if (f.op === 'absent') return `${fieldLabel(cfg, f)} is empty`;
+  const op = { eq: '=', neq: '≠', in: 'in' }[f.op];
+  const vals = f.op === 'in' ? `${f.values.length} values` : f.values.join(', ');
+  return `${fieldLabel(cfg, f)} ${op} ${vals}`;
+}
+
+// ---------------------------------------------------------------- actions
+
+/** Narrow (or exclude) the current step on one value: a new step. */
+export function addFilter(t: Trail, cfg: ConfigSummary, f: Filter): Trail {
+  const s = current(t);
+  return push(t, { ...s, id: newId(), label: describeFilter(cfg, f), filters: [...s.filters, f], requestSet: undefined });
+}
+
+export function removeFilter(t: Trail, cfg: ConfigSummary, index: number): Trail {
+  const s = current(t);
+  const removed = s.filters[index];
+  if (!removed) return t;
+  return push(t, {
+    ...s,
+    id: newId(),
+    label: `without ${describeFilter(cfg, removed)}`,
+    filters: s.filters.filter((_, i) => i !== index),
+    requestSet: undefined,
+  });
+}
+
+/** Group the current step's entries by a field. */
+export function groupBy(t: Trail, cfg: ConfigSummary, field: string, raw: boolean): Trail {
+  const s = current(t);
+  const text = raw ? groupByRawText(field) : groupByCanonicalText(cfg.canonicalFields[field], field, s.sources, cfg);
+  const label = raw ? field : (cfg.canonicalFields[field]?.label ?? field);
+  return push(t, {
+    ...s,
+    id: newId(),
+    label: `by ${label}`,
+    queryId: undefined,
+    text: entriesPrefix(s) + text,
+    params: s.params,
+    mode: 'query',
+    requestSet: undefined,
+  });
+}
+
+function groupByRawText(path: string): string {
+  return `stats count(*) as count by ${quotePath(path)}\n| sort count desc`;
+}
+
+function groupByCanonicalText(f: CanonicalField | undefined, name: string, sources: string[], cfg: ConfigSummary): string {
+  const parts = f?.composite?.length ? f.composite : [name];
+  const exprs = parts.map((part) => {
+    const paths = pathsFor(cfg, part, sources);
+    if (paths.length === 0) {
+      throw new Error(`${cfg.canonicalFields[part]?.label ?? part} is not available in the selected Log Sources`);
+    }
+    const expr = paths.length === 1 ? quotePath(paths[0]) : `coalesce(${paths.map(quotePath).join(', ')})`;
+    return `${expr} as ${part}`;
+  });
+  return `fields ${exprs.join(', ')}\n| stats count(*) as count by ${parts.join(', ')}\n| sort count desc`;
+}
+
+function pathsFor(cfg: ConfigSummary, name: string, sources: string[]): string[] {
+  const f = cfg.canonicalFields[name];
+  const out: string[] = [];
+  for (const src of cfg.sources.map((s) => s.name)) {
+    if (sources.length && !sources.includes(src)) continue;
+    const p = f?.paths?.[src];
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The filtering commands of a step's text (before the first stats), kept
+ * when re-grouping so a query's own conditions survive (mirrors Go D8).
+ */
+const PRESENTATIONAL = new Set(['fields', 'sort', 'limit', 'display']);
+
+export function entriesPrefix(s: Step): string {
+  const kept: string[] = [];
+  for (const cmd of splitPipeline(s.text)) {
+    const name = commandName(cmd);
+    if (name === 'stats') break;
+    if (!PRESENTATIONAL.has(name) || (name === 'fields' && /\sas\s/i.test(cmd))) kept.push(cmd);
+  }
+  return kept.length ? kept.join('\n| ') + '\n| ' : '';
+}
+
+/** Filters selecting one aggregated row's group (raw columns, bins excluded). */
+export function rowFilters(cfg: ConfigSummary, s: Step, row: Row): Filter[] {
+  return groupByColumns(s.text)
+    .filter((col) => !isBinColumn(col))
+    .map((col) => {
+      const value = row[col] ?? '';
+      // An empty group value means the field was missing on those entries.
+      const op: Op = value === '' ? 'absent' : 'eq';
+      const values = value === '' ? [] : [value];
+      const field = cfg.canonicalFields[col] ? col : canonicalFor(cfg, col, s.sources);
+      const isComposite = !!(field && cfg.canonicalFields[field]?.composite?.length);
+      return field && !(op === 'absent' && isComposite) ? { field, op, values } : { field: col, raw: true, op, values };
+    });
+}
+
+/** From an aggregated row, list the entries behind it. */
+export function showEntries(t: Trail, cfg: ConfigSummary, row: Row): Trail {
+  const s = current(t);
+  const filters = rowFilters(cfg, s, row);
+  const label = filters.length ? filters.map((f) => f.values[0]).join(' · ') : 'entries';
+  return push(t, { ...s, id: newId(), label: `${label} → entries`, filters: [...s.filters, ...filters], mode: 'entries', requestSet: undefined });
+}
+
+/** Open a declared follow-up without a Request Set, binding row values. */
+export function followUp(t: Trail, target: SavedQuery, bind: Record<string, string>, row: Row): Trail {
+  const s = current(t);
+  const values: Record<string, string> = {};
+  for (const [param, col] of Object.entries(bind)) values[param] = row[col] ?? '';
+  return push(t, { ...stepFromSaved(target, values), filters: [...s.filters] });
+}
+
+/** Restrict a target query to a collected Request Set (docs/adr/0003). */
+export function requestSetStep(t: Trail, cfg: ConfigSummary, target: SavedQuery, ids: string[], info: RequestSetInfo, label: string): Trail {
+  const step = stepFromSaved(target);
+  return push(t, {
+    ...step,
+    label: `${info.count} requests · ${label}`,
+    filters: [{ field: cfg.requestIdField, op: 'in', values: ids }],
+    requestSet: info,
+  });
+}
+
+// ---------------------------------------------------------------- URL
+
+function toBase64Url(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(s: string): string {
+  const b64 = s.replaceAll('-', '+').replaceAll('_', '/');
+  const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
+export function encodeTrail(t: Trail): string {
+  return `v${TRAIL_VERSION}.${toBase64Url(JSON.stringify(t))}`;
+}
+
+/** Decodes a Trail from encodeTrail output; null when invalid. */
+export function decodeTrail(s: string): Trail | null {
+  const m = /^v(\d+)\.(.+)$/.exec(s.trim());
+  if (!m || Number(m[1]) !== TRAIL_VERSION) return null;
+  try {
+    const t = JSON.parse(fromBase64Url(m[2])) as Trail;
+    if (!isValidContext(t.ctx) || !Array.isArray(t.steps) || t.steps.length === 0 || !t.steps.every(isValidStep)) return null;
+    const cursor = Math.min(Math.max(0, t.cursor | 0), t.steps.length - 1);
+    return { ...t, cursor };
+  } catch {
+    return null;
+  }
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === 'string');
+}
+
+function isValidContext(c: unknown): c is TrailContext {
+  if (!c || typeof c !== 'object') return false;
+  const ctx = c as TrailContext;
+  const r = ctx.range as TimeRange | undefined;
+  const rangeOk =
+    !!r &&
+    ((r.kind === 'relative' && Number.isFinite(r.ms) && r.ms > 0) ||
+      (r.kind === 'absolute' && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start));
+  return typeof ctx.env === 'string' && isStringArray(ctx.apps) && rangeOk;
+}
+
+function isValidFilter(f: unknown): f is Filter {
+  if (!f || typeof f !== 'object') return false;
+  const x = f as Filter;
+  return typeof x.field === 'string' && ['eq', 'neq', 'in', 'absent'].includes(x.op) && isStringArray(x.values);
+}
+
+/** Shape-checks a step from an untrusted link (the server validates the rest). */
+function isValidStep(s: unknown): s is Step {
+  if (!s || typeof s !== 'object') return false;
+  const x = s as Step;
+  return (
+    typeof x.id === 'string' &&
+    typeof x.label === 'string' &&
+    typeof x.text === 'string' &&
+    isStringArray(x.sources) &&
+    Array.isArray(x.filters) &&
+    x.filters.every(isValidFilter) &&
+    (x.mode === 'query' || x.mode === 'entries')
+  );
+}
+
+export function trailFromHash(hash: string): Trail | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const t = params.get('t');
+  return t ? decodeTrail(t) : null;
+}
+
+export function hashFor(t: Trail): string {
+  return `#t=${encodeTrail(t)}`;
+}

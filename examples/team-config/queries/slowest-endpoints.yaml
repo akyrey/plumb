@@ -1,0 +1,12 @@
+name: Slowest endpoints
+description: p95 and average latency per endpoint.
+tags: [performance, endpoints]
+sources: [usage]
+query: |
+  stats count(*) as requests, avg(Latency) as avg_ms, pct(Latency, 95) as p95_ms by method, route
+  | sort p95_ms desc
+followUps:
+  - on: route
+    label: Requests to this endpoint
+    query: request-set-logs
+    requestSet: true

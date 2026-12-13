@@ -1,0 +1,12 @@
+name: Tenant activity
+description: Requests and server errors over time for one Tenant.
+tags: [tenants]
+sources: [usage]
+params:
+  - name: tenant
+    label: Tenant ID
+    field: tenant
+    required: true
+query: |
+  filter {{tenant}}
+  | stats count(*) as requests, sum(ServerErrors) as server_errors by bin(5m)

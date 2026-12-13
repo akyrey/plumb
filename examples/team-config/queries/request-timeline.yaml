@@ -1,0 +1,12 @@
+name: Request timeline
+description: Everything one Request produced, across access, usage and application logs, including its queued jobs.
+tags: [requests]
+params:
+  - name: request
+    label: Request ID
+    field: request_id
+    required: true
+query: |
+  filter {{request}}
+  | fields @timestamp, @message
+  | sort @timestamp asc

@@ -1,0 +1,96 @@
+# Team configuration for plumb. Keep this directory in a shared git repo.
+region: eu-west-1 # TODO: set the real region (or remove to use your AWS profile's region)
+logGroupPattern: "/{env}/services/{app}"
+
+environments:
+  staging:
+    order: 1
+  production:
+    order: 2
+    danger: true
+
+apps: {}
+#  orders-api: { label: Orders API }
+#  some-internal-service: { hidden: true }
+
+guardrails:
+  defaultRange: 1h
+  confirmRangeOver: 7d
+  requestSetCap: 200
+
+# Order matters: an entry gets the first Log Source whose match holds.
+logSources:
+  - name: access
+    label: Access
+    match:
+      prefix: { logger: "http.log.access" }
+    defaultColumns: [request.method, request.uri, status, duration, resp_headers.X-Request-Id.0]
+  - name: usage
+    label: Usage
+    match:
+      equals: { type: "api_usage" }
+    defaultColumns: [method, route, status, Latency, TenantId, ClientId, requestId]
+  - name: application
+    label: Application
+    match:
+      present: [level_name, channel]
+    defaultColumns: [level_name, message, extra.kind, extra.request_id, extra.tenantId]
+
+canonicalFields:
+  request_id:
+    label: Request
+    type: string
+    paths:
+      access: resp_headers.X-Request-Id.0
+      usage: requestId
+      application: extra.request_id
+  tenant:
+    label: Tenant
+    type: int
+    paths:
+      usage: TenantId
+      application: extra.tenantId
+  integrator:
+    label: Integrator
+    type: string
+    paths:
+      usage: ClientId
+      application: extra.clientId
+  user:
+    label: User
+    type: string
+    paths:
+      access: user_id
+      application: extra.userId
+  http_method:
+    label: Method
+    type: string
+    paths:
+      access: request.method
+      usage: method
+  route:
+    label: Route
+    type: string
+    paths:
+      usage: route
+  endpoint:
+    label: Endpoint
+    type: string
+    composite: [http_method, route]
+  status:
+    label: Status
+    type: int
+    paths:
+      access: status
+      usage: status
+  execution_context:
+    label: Execution Context
+    type: enum
+    values: [WEB, TASK]
+    paths:
+      application: extra.kind
+  exception_class:
+    label: Exception
+    type: string
+    paths:
+      application: context.exception.class # verify against a real error entry

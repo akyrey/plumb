@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import type { ConfigSummary, SavedQuery } from './types';
+import {
+  addFilter,
+  adHocStep,
+  canonicalFor,
+  current,
+  decodeTrail,
+  encodeTrail,
+  entriesPrefix,
+  filterFor,
+  goTo,
+  groupBy,
+  newTrail,
+  removeFilter,
+  requestSetStep,
+  rowFilters,
+  showEntries,
+  stepFromSaved,
+  followUp,
+  trailFromHash,
+  hashFor,
+  withContext,
+} from './trail';
+
+const cfg: ConfigSummary = {
+  dir: '/x',
+  region: 'eu-west-1',
+  sources: [
+    { name: 'access', match: { prefix: { logger: 'http.log.access' } } },
+    { name: 'usage', match: { equals: { type: 'api_usage' } } },
+    { name: 'application', match: { present: ['level_name'] } },
+  ],
+  canonicalFields: {
+    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', usage: 'requestId', application: 'extra.request_id' } },
+    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId', application: 'extra.tenantId' } },
+    http_method: { type: 'string', paths: { access: 'request.method', usage: 'method' } },
+    route: { type: 'string', paths: { usage: 'route' } },
+    endpoint: { type: 'string', composite: ['http_method', 'route'] },
+  },
+  guardrails: { defaultRangeMs: 3600000, confirmRangeOverMs: 604800000, requestSetCap: 200 },
+  queries: [],
+  requestIdField: 'request_id',
+};
+
+const errorsByEndpoint: SavedQuery = {
+  id: 'server-errors-by-endpoint',
+  name: 'Server errors by endpoint',
+  sources: ['usage'],
+  query: 'filter status >= 500\n| stats count(*) as errors by method, route\n| sort errors desc',
+};
+
+const ctx = { env: 'production', apps: [], range: { kind: 'relative' as const, ms: 3600000 } };
+
+describe('trail navigation', () => {
+  it('pushes steps after the cursor and drops the forward history', () => {
+    let t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    t = addFilter(t, cfg, { field: 'route', op: 'eq', values: ['a'] });
+    expect(t.steps).toHaveLength(3);
+    t = goTo(t, 0);
+    t = addFilter(t, cfg, { field: 'tenant', op: 'neq', values: ['1'] });
+    expect(t.steps).toHaveLength(2);
+    expect(current(t).label).toBe('Tenant ≠ 1');
+    expect(goTo(t, 9)).toBe(t);
+  });
+
+  it('removes a filter as a new step', () => {
+    let t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    t = removeFilter(t, cfg, 0);
+    expect(current(t).filters).toEqual([]);
+    expect(current(t).label).toBe('without Tenant = 35');
+    expect(removeFilter(t, cfg, 5)).toBe(t);
+  });
+
+  it('keeps the original trail unchanged (immutability)', () => {
+    const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const before = JSON.stringify(t);
+    addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    withContext(t, { env: 'staging' });
+    expect(JSON.stringify(t)).toBe(before);
+  });
+});
+
+describe('fields', () => {
+  it('maps a raw path to its Canonical Field when it belongs to an active source', () => {
+    expect(canonicalFor(cfg, 'extra.request_id', [])).toBe('request_id');
+    expect(canonicalFor(cfg, 'extra.request_id', ['usage'])).toBeUndefined();
+    expect(filterFor(cfg, 'TenantId', '35', 'eq', ['usage'])).toEqual({ field: 'tenant', op: 'eq', values: ['35'] });
+    expect(filterFor(cfg, 'status', '500', 'neq', [])).toEqual({ field: 'status', raw: true, op: 'neq', values: ['500'] });
+  });
+});
+
+describe('drill-down from aggregated rows', () => {
+  it('turns group-by columns into filters and lists entries', () => {
+    const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const row = { method: 'POST', route: 'api.v1.cart.items.store', errors: '12' };
+    expect(rowFilters(cfg, current(t), row)).toEqual([
+      { field: 'http_method', op: 'eq', values: ['POST'] },
+      { field: 'route', op: 'eq', values: ['api.v1.cart.items.store'] },
+    ]);
+    const next = current(showEntries(t, cfg, row));
+    expect(next.mode).toBe('entries');
+    expect(next.label).toBe('POST · api.v1.cart.items.store → entries');
+  });
+
+  it('skips bin columns', () => {
+    const s = { ...adHocStep('stats count(*) by bin(5m)'), sources: [] };
+    expect(rowFilters(cfg, s, { 'bin(5m)': '2026-12-11 10:00:00.000', 'count(*)': '3' })).toEqual([]);
+  });
+});
+
+describe('group by', () => {
+  it('groups a canonical field with coalesce across active sources', () => {
+    const t = newTrail(ctx, { ...adHocStep('filter status >= 500\n| sort @timestamp desc'), sources: [] });
+    const s = current(groupBy(t, cfg, 'request_id', false));
+    expect(s.text).toBe(
+      'filter status >= 500\n| fields coalesce(`resp_headers.X-Request-Id.0`, requestId, extra.request_id) as request_id\n| stats count(*) as count by request_id\n| sort count desc',
+    );
+  });
+
+  it('groups a composite field by its parts', () => {
+    const t = newTrail(ctx, { ...adHocStep(''), sources: ['usage'] });
+    const s = current(groupBy(t, cfg, 'endpoint', false));
+    expect(s.text).toBe('fields method as http_method, route as route\n| stats count(*) as count by http_method, route\n| sort count desc');
+  });
+
+  it('groups a raw path, keeping the query filters before stats', () => {
+    const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const s = current(groupBy(t, cfg, 'ClientId', true));
+    expect(s.text).toBe('filter status >= 500\n| stats count(*) as count by ClientId\n| sort count desc');
+    expect(entriesPrefix({ ...s, text: 'filter a = "x|y" | parse @message "*" as z | sort b' })).toBe('filter a = "x|y"\n| parse @message "*" as z\n| ');
+  });
+});
+
+describe('follow-ups and request sets', () => {
+  const target: SavedQuery = { id: 'request-timeline', name: 'Request timeline', query: 'filter {{request}}', params: [{ name: 'request', field: 'request_id' }] };
+
+  it('binds row columns to params', () => {
+    const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const s = current(followUp(t, target, { request: 'requestId' }, { requestId: '01ABC' }));
+    expect(s.queryId).toBe('request-timeline');
+    expect(s.paramValues).toEqual({ request: '01ABC' });
+  });
+
+  it('restricts a target to a request set', () => {
+    const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const s = current(requestSetStep(t, cfg, target, ['a', 'b'], { count: 2, total: 2, saturated: false }, 'Request timeline'));
+    expect(s.filters).toEqual([{ field: 'request_id', op: 'in', values: ['a', 'b'] }]);
+    expect(s.label).toBe('2 requests · Request timeline');
+  });
+});
+
+describe('URL encoding', () => {
+  it('round-trips a trail, including unicode', () => {
+    const t = addFilter(newTrail(ctx, stepFromSaved(errorsByEndpoint)), cfg, { field: 'msg', raw: true, op: 'eq', values: ['città ✓'] });
+    expect(decodeTrail(encodeTrail(t))).toEqual(t);
+    expect(trailFromHash(hashFor(t))).toEqual(t);
+  });
+
+  it('rejects garbage and other versions', () => {
+    expect(decodeTrail('nope')).toBeNull();
+    expect(decodeTrail('v2.abc')).toBeNull();
+    expect(decodeTrail('v1.!!!')).toBeNull();
+    expect(trailFromHash('#x=1')).toBeNull();
+  });
+
+  it('clamps an out-of-range cursor', () => {
+    const t = { ...newTrail(ctx, stepFromSaved(errorsByEndpoint)), cursor: 7 };
+    expect(decodeTrail(encodeTrail(t))?.cursor).toBe(0);
+  });
+});
+
+describe('review fixes', () => {
+  it('turns an empty group value into an "is empty" filter', () => {
+    const s = { ...adHocStep('stats count(*) by ClientId, route'), sources: ['usage'] };
+    expect(rowFilters(cfg, s, { ClientId: '', route: 'r', 'count(*)': '9' })).toEqual([
+      { field: 'ClientId', raw: true, op: 'absent', values: [] },
+      { field: 'route', op: 'eq', values: ['r'] },
+    ]);
+  });
+
+  it('keeps non-presentational commands when regrouping, like the Go compiler', () => {
+    const s = { ...adHocStep('filter a = 1 | dedup b | fields c | sort d | stats count(*) by e'), sources: [] };
+    expect(entriesPrefix(s)).toBe('filter a = 1\n| dedup b\n| ');
+  });
+
+  it('refuses to group by a field absent from the active sources', () => {
+    const t = newTrail(ctx, { ...adHocStep(''), sources: ['application'] });
+    expect(() => groupBy(t, cfg, 'route', false)).toThrow('not available');
+  });
+
+  it('rejects links with malformed steps or ranges', () => {
+    const good = newTrail(ctx, stepFromSaved(errorsByEndpoint));
+    const badStep = { ...good, steps: [{ ...good.steps[0], filters: 'x' }] } as unknown as typeof good;
+    const badRange = { ...good, ctx: { ...good.ctx, range: { kind: 'relative', ms: -1 } } } as unknown as typeof good;
+    expect(decodeTrail(encodeTrail(badStep))).toBeNull();
+    expect(decodeTrail(encodeTrail(badRange))).toBeNull();
+  });
+});

@@ -1,0 +1,178 @@
+// Mirrors of the Go API types (internal/httpapi, internal/config).
+
+export type FieldType = 'string' | 'int' | 'enum';
+
+export interface Match {
+  equals?: Record<string, string>;
+  prefix?: Record<string, string>;
+  present?: string[];
+}
+
+export interface LogSource {
+  name: string;
+  label?: string;
+  match: Match;
+  defaultColumns?: string[];
+}
+
+export interface CanonicalField {
+  label?: string;
+  type: FieldType;
+  values?: string[];
+  paths?: Record<string, string>;
+  composite?: string[];
+}
+
+export interface Param {
+  name: string;
+  label?: string;
+  type?: FieldType;
+  field?: string;
+  values?: string[];
+  default?: string;
+  required?: boolean;
+}
+
+export interface FollowUp {
+  on: string;
+  label: string;
+  query: string;
+  bind?: Record<string, string>;
+  requestSet?: boolean;
+}
+
+export interface SavedQuery {
+  id: string;
+  name: string;
+  description?: string;
+  tags?: string[];
+  sources?: string[];
+  params?: Param[];
+  query: string;
+  followUps?: FollowUp[];
+}
+
+export interface ConfigSummary {
+  dir: string;
+  region: string;
+  sources: LogSource[];
+  canonicalFields: Record<string, CanonicalField>;
+  guardrails: { defaultRangeMs: number; confirmRangeOverMs: number; requestSetCap: number };
+  queries: SavedQuery[];
+  requestIdField: string;
+}
+
+export interface App {
+  name: string;
+  label: string;
+  logGroup: string;
+  arn: string;
+}
+
+export interface Environment {
+  name: string;
+  label: string;
+  danger: boolean;
+  apps: App[];
+}
+
+export interface Catalog {
+  environments: Environment[];
+}
+
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+}
+
+export interface Identity {
+  account: string;
+  arn: string;
+  userId: string;
+  region: string;
+}
+
+export interface Bootstrap {
+  identity?: Identity;
+  identityError?: ApiErrorBody;
+  config: ConfigSummary;
+  configError?: string;
+  catalog?: Catalog;
+  catalogError?: ApiErrorBody;
+  favourites: string[];
+}
+
+export type Op = 'eq' | 'neq' | 'in' | 'absent';
+
+export interface Filter {
+  field: string;
+  raw?: boolean;
+  op: Op;
+  values: string[];
+}
+
+export interface QueryInput {
+  text: string;
+  params?: Param[];
+  paramValues?: Record<string, string>;
+  sources?: string[];
+  filters?: Filter[];
+}
+
+export type Row = Record<string, string>;
+
+export type QueryStatus = 'Scheduled' | 'Running' | 'Complete' | 'Failed' | 'Cancelled' | 'Timeout' | 'Unknown';
+
+export interface QueryStats {
+  bytesScanned: number;
+  recordsMatched: number;
+  recordsScanned: number;
+}
+
+export interface QueryResult {
+  status: QueryStatus;
+  fields: string[];
+  rows: Row[];
+  stats: QueryStats;
+}
+
+export interface RunResponse {
+  queryId: string;
+  query: string;
+  bin?: string;
+}
+
+export interface RequestSet {
+  ids: string[];
+  total: number;
+  saturated: boolean;
+  query: string;
+}
+
+export interface HistoryEntry {
+  id: number;
+  createdAt: string;
+  environment: string;
+  title: string;
+  query: string;
+  trail: string;
+}
+
+export interface SavedTrail {
+  id: number;
+  createdAt: string;
+  name: string;
+  trail: string;
+}
+
+export interface TailEvent {
+  timestamp: number;
+  logGroup: string;
+  message: string;
+  source?: string;
+}
+
+export interface TailTranslation {
+  pattern: string;
+  dropped: string[] | null;
+}

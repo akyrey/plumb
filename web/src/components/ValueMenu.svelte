@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { session } from '../lib/session.svelte';
+  import { canonicalFor } from '../lib/trail';
+  import { isBinColumn } from '../lib/insightsText';
+  import { parseBin, parseInsightsTime } from '../lib/time';
+
+  const m = $derived(session.menu);
+  const step = $derived(session.step);
+  const saved = $derived(session.savedQuery(step?.queryId));
+  const canonical = $derived(
+    m && step && session.boot ? canonicalFor(session.cfg, m.path, m.source ? [m.source] : step.sources) : undefined,
+  );
+  const followUps = $derived((saved?.followUps ?? []).map((fu, i) => ({ fu, i })).filter(({ fu }) => m?.row && fu.on === m.path));
+  const isBin = $derived(!!m && isBinColumn(m.path));
+  const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
+
+  function close() {
+    session.menu = null;
+  }
+
+  function act(fn: () => void) {
+    fn();
+    close();
+  }
+
+  function zoomBin() {
+    if (!m) return;
+    const start = parseInsightsTime(m.value);
+    const size = parseBin(m.path.slice(4, -1));
+    if (!Number.isNaN(start) && !Number.isNaN(size)) session.zoomTo(start, start + size);
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(m?.value ?? '');
+      session.notify('Value copied');
+    } catch {
+      session.notify('Could not access the clipboard', 'error');
+    }
+  }
+</script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
+
+{#if m}
+  <button class="backdrop" aria-label="Close menu" onclick={close}></button>
+  <div class="menu" role="menu" style:left="{Math.min(m.x, innerWidth - 300)}px" style:top="{Math.min(m.y, innerHeight - 260)}px" data-testid="value-menu">
+    <div class="head mono">
+      {m.path}{#if canonical}<span class="chip canon" title="Canonical Field: applies across Log Sources">{session.cfg.canonicalFields[canonical]?.label ?? canonical}</span>{/if}
+    </div>
+    <div class="value mono muted">{short || '(empty)'}</div>
+    {#if isBin}
+      <button role="menuitem" onclick={() => act(zoomBin)}>Zoom into this time bin</button>
+    {:else}
+      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'eq', m.source))}>Filter: = this value</button>
+      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'neq', m.source))}>Exclude this value</button>
+      <button role="menuitem" onclick={() => act(() => session.groupBy(m.path, m.source))}>Group by {canonical ? (session.cfg.canonicalFields[canonical]?.label ?? canonical) : 'this field'}</button>
+    {/if}
+    {#if m.row}
+      <button role="menuitem" onclick={() => act(() => session.showEntries(m.row!))}>Show entries for this row</button>
+    {/if}
+    {#each followUps as { fu, i } (i)}
+      <button role="menuitem" class="follow" onclick={() => act(() => session.followUp(i, m.row!))}>
+        ↳ {fu.label}{fu.requestSet ? ' (Request Set)' : ''}
+      </button>
+    {/each}
+    <button role="menuitem" onclick={() => act(copy)}>Copy value</button>
+  </div>
+{/if}
+
+<style>
+  .backdrop { position: fixed; inset: 0; z-index: 40; background: transparent; border: 0; cursor: default; }
+  .menu {
+    position: fixed; z-index: 41; width: 290px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); padding: 6px; display: flex; flex-direction: column;
+  }
+  .head { font-weight: 600; padding: 2px 6px; display: flex; gap: 6px; align-items: center; word-break: break-all; }
+  .canon { font-family: system-ui; font-size: 11px; border-color: var(--accent); }
+  .value { padding: 0 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; word-break: break-all; }
+  .menu button { text-align: left; border: 0; background: transparent; padding: 5px 8px; }
+  .menu button:hover { background: var(--accent-soft); }
+  .follow { color: var(--accent); }
+</style>

@@ -1,0 +1,13 @@
+name: Server errors by endpoint
+description: 5xx responses grouped by endpoint. Drill into a row to see the failing Requests' logs.
+tags: [errors, endpoints]
+sources: [usage]
+query: |
+  filter status >= 500
+  | stats count(*) as errors by method, route
+  | sort errors desc
+followUps:
+  - on: route
+    label: Logs of these failing requests
+    query: request-set-logs
+    requestSet: true

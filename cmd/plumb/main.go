@@ -1,0 +1,234 @@
+// Command plumb is a local web UI for drilling into CloudWatch Logs
+// Insights. Run `plumb serve --config <team-config-dir>`.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"syscall"
+	"time"
+
+	"github.com/akyrey/plumb/internal/awsx"
+	"github.com/akyrey/plumb/internal/config"
+	"github.com/akyrey/plumb/internal/demo"
+	"github.com/akyrey/plumb/internal/httpapi"
+	"github.com/akyrey/plumb/internal/livetail"
+	"github.com/akyrey/plumb/internal/personal"
+	"github.com/akyrey/plumb/web"
+)
+
+// Set by the release build (-ldflags "-X main.version=...").
+var version = "dev"
+
+const (
+	defaultPort     = 7878
+	configEnvVar    = "PLUMB_CONFIG"
+	devTokenEnvVar  = "PLUMB_DEV_TOKEN" // fixed session token for `make dev`
+	demoDays        = 8
+	shutdownTimeout = 5 * time.Second
+)
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "plumb:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 {
+		usage(stderr)
+		return errors.New("missing command")
+	}
+	switch args[0] {
+	case "serve":
+		return serve(args[1:], stdout)
+	case "validate":
+		return validate(args[1:], stdout)
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "plumb", version)
+		return nil
+	case "help", "-h", "--help":
+		usage(stdout)
+		return nil
+	default:
+		usage(stderr)
+		return fmt.Errorf("unknown command %q", args[0])
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `plumb: drill into CloudWatch Logs Insights from a local web UI
+
+Usage:
+  plumb serve    [--config DIR] [--profile NAME] [--region R] [--port N] [--no-open] [--db FILE] [--demo]
+  plumb validate [--config DIR]
+  plumb version
+
+--config defaults to $PLUMB_CONFIG, then the current directory. It must
+contain plumb.yaml (see examples/team-config).
+`)
+}
+
+func configDir(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if env := os.Getenv(configEnvVar); env != "" {
+		return env
+	}
+	return "."
+}
+
+func validate(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
+	dir := fs.String("config", "", "team config directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(configDir(*dir))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "OK: %s (%d Log Sources, %d Canonical Fields, %d Saved Queries)\n",
+		cfg.Dir, len(cfg.LogSources), len(cfg.CanonicalFields), len(cfg.Queries))
+	return nil
+}
+
+type serveFlags struct {
+	config, profile, region, db string
+	port                        int
+	noOpen, demo                bool
+}
+
+func parseServe(args []string) (serveFlags, error) {
+	var f serveFlags
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.StringVar(&f.config, "config", "", "team config directory (default $PLUMB_CONFIG or .)")
+	fs.StringVar(&f.profile, "profile", "", "AWS profile (default: SDK default chain, e.g. Leapp)")
+	fs.StringVar(&f.region, "region", "", "AWS region (default: plumb.yaml, then AWS config)")
+	fs.StringVar(&f.db, "db", "", "personal SQLite file (default ~/.config/plumb/plumb.db)")
+	fs.IntVar(&f.port, "port", defaultPort, "port to listen on (localhost only)")
+	fs.BoolVar(&f.noOpen, "no-open", false, "do not open the browser")
+	fs.BoolVar(&f.demo, "demo", false, "use built-in synthetic logs instead of AWS (no credentials needed)")
+	return f, fs.Parse(args)
+}
+
+func serve(args []string, stdout io.Writer) error {
+	f, err := parseServe(args)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	dir := configDir(f.config)
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	deps, err := backend(ctx, f, cfg)
+	if err != nil {
+		return err
+	}
+	store, err := openStore(ctx, f.db)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+
+	deps.ConfigDir = dir
+	deps.Store = store
+	deps.UI = web.UI()
+	deps.Token = os.Getenv(devTokenEnvVar)
+	srv, err := httpapi.New(deps)
+	if err != nil {
+		return err
+	}
+	return listen(ctx, srv, f, stdout)
+}
+
+// backend returns the AWS-facing dependencies: real clients, or the
+// in-memory demo backend with --demo.
+func backend(ctx context.Context, f serveFlags, cfg *config.Config) (httpapi.Deps, error) {
+	if f.demo {
+		b := demo.NewBackend(time.Now(), demoDays)
+		return httpapi.Deps{Logs: b, STS: b, Region: "demo", Tail: b}, nil
+	}
+	region := f.region
+	if region == "" {
+		region = cfg.Region
+	}
+	clients, err := awsx.New(ctx, awsx.Options{Profile: f.profile, Region: region})
+	if err != nil {
+		return httpapi.Deps{}, err
+	}
+	return httpapi.Deps{
+		Logs:   clients.Logs,
+		STS:    clients.STS,
+		Region: clients.Region,
+		Tail:   livetail.SDKStarter{API: clients.Logs},
+	}, nil
+}
+
+func openStore(ctx context.Context, path string) (*personal.Store, error) {
+	if path == "" {
+		p, err := personal.DefaultPath()
+		if err != nil {
+			return nil, err
+		}
+		path = p
+	}
+	return personal.Open(ctx, path)
+}
+
+func listen(ctx context.Context, srv *httpapi.Server, f serveFlags, stdout io.Writer) error {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", f.port))
+	if err != nil {
+		return fmt.Errorf("listen on port %d: %w (is plumb already running? try --port)", f.port, err)
+	}
+	url := fmt.Sprintf("http://localhost:%d/", f.port)
+	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	fmt.Fprintf(stdout, "plumb %s listening on %s (Ctrl+C to stop)\n", version, url)
+	if !f.noOpen {
+		openBrowser(url)
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- httpSrv.Serve(ln) }()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "linux":
+		cmd = exec.Command("xdg-open", url)
+	default:
+		return
+	}
+	if err := cmd.Start(); err != nil {
+		slog.Warn("could not open browser", "err", err)
+	}
+}

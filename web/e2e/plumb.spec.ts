@@ -1,0 +1,136 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function openSaved(page: Page, name: string) {
+  await page.getByTestId('saved-queries').getByRole('button', { name }).click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('000000000000', { exact: false })).toBeVisible();
+});
+
+test('loads identity, environments and saved queries', async ({ page }) => {
+  await expect(page.getByTestId('env-select')).toHaveValue('staging');
+  await expect(page.getByTestId('saved-queries')).toContainText('Server errors by endpoint');
+  await expect(page.getByTestId('results-table')).toBeVisible({ timeout: 15_000 });
+});
+
+test('drills from errors by endpoint into the failing requests logs', async ({ page }) => {
+  await openSaved(page, 'Server errors by endpoint');
+  const table = page.getByTestId('results-table');
+  await expect(table).toContainText('errors');
+
+  // Click a route value in the first row and follow the declared follow-up.
+  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^api\.v1\./ }).click();
+  const menu = page.getByTestId('value-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: /Logs of these failing requests/ }).click();
+
+  await expect(page.getByTestId('filters')).toContainText('Request Set', { timeout: 15_000 });
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+  await expect(table).toContainText('application', { timeout: 15_000 });
+  await expect(table).toContainText('usage');
+  await expect(table).toContainText('access');
+
+  // Back to the first step through the Trail.
+  await page.getByTestId('trail').locator('.crumb').first().click();
+  await expect(table).toContainText('errors');
+});
+
+test('filters on a value, restores the trail from a link', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  const detail = page.getByTestId('detail');
+  await expect(detail).toBeVisible();
+  await detail.getByRole('button', { name: /"WEB"|"TASK"/ }).first().click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(page.getByTestId('filters')).toContainText('Execution Context');
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+  await expect(page.getByTestId('filters')).toContainText('Execution Context');
+});
+
+test('keeps data cells aligned with their column headers', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const xs = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid=results-table] .row')].slice(0, 2).map((r) =>
+      [...r.querySelectorAll(':scope > .cell')].map((c) => Math.round(c.getBoundingClientRect().x)),
+    ),
+  );
+  expect(xs[1]).toEqual(xs[0]);
+});
+
+test('groups by a canonical field', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  await page.getByTestId('detail').getByRole('button', { name: /"WEB"|"TASK"/ }).first().click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Group by Execution Context' }).click();
+  await expect(table.locator('.row.head')).toContainText('count', { timeout: 15_000 });
+});
+
+test('asks for confirmation before a long production query', async ({ page }) => {
+  await page.getByTestId('env-select').selectOption('production');
+  await expect(page.getByRole('alert').first()).toContainText('PRODUCTION');
+  await page.getByRole('button', { name: '14d' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('over the 7d confirmation limit');
+  await page.getByTestId('confirm-run').click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+});
+
+test('live tail streams new entries', async ({ page }) => {
+  await page.getByTestId('tail-toggle').click();
+  const tail = page.getByTestId('live-tail');
+  await expect(tail).toContainText('live', { timeout: 10_000 });
+  await expect(tail.locator('.line').first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('saves the current query as a Saved Query', async ({ page }) => {
+  await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
+  await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Save as Saved Query' });
+  await dialog.getByLabel('Name', { exact: true }).fill('E2E client errors');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('saved-queries')).toContainText('E2E client errors');
+});
+
+test('collapses and resizes panels, and remembers the layout', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+
+  // Collapse the histogram and the sidebar.
+  await page.getByTestId('collapse-histogram').click();
+  await expect(page.getByTestId('histogram').locator('.chart')).toHaveCount(0);
+  await page.getByTestId('collapse-sidebar').click();
+  await expect(page.getByTestId('saved-queries')).toBeHidden();
+
+  // Drag the editor splitter down by 80px.
+  const editor = page.getByTestId('editor');
+  const before = (await editor.boundingBox())!.height;
+  const bar = (await page.getByTestId('splitter-editor').boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 + 80, { steps: 5 });
+  await page.mouse.up();
+  const after = (await editor.boundingBox())!.height;
+  expect(after).toBeGreaterThan(before + 60);
+
+  // Collapsed state and sizes survive a reload.
+  await page.reload();
+  await expect(page.getByTestId('saved-queries')).toBeHidden();
+  await expect(page.getByTestId('histogram').locator('.chart')).toHaveCount(0);
+  expect((await page.getByTestId('editor').boundingBox())!.height).toBeCloseTo(after, -1);
+
+  // Collapsed editor keeps the Run button; reset restores everything.
+  await page.getByTestId('collapse-editor').click();
+  await expect(page.getByTestId('query-text')).toBeHidden();
+  await expect(page.getByTestId('run')).toBeVisible();
+  await page.getByTestId('reset-layout').click();
+  await expect(page.getByTestId('saved-queries')).toBeVisible();
+  await expect(page.getByTestId('query-text')).toBeVisible();
+});

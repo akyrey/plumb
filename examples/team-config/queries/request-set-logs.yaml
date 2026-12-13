@@ -1,0 +1,6 @@
+name: Logs of a Request Set
+description: Every entry, from every Log Source, of the Requests in the current Request Set.
+tags: [requests]
+query: |
+  fields @timestamp, @message
+  | sort @timestamp asc

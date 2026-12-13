@@ -1,0 +1,7 @@
+name: Server errors over time
+description: 5xx count in 5-minute bins.
+tags: [errors]
+sources: [usage]
+query: |
+  filter status >= 500
+  | stats count(*) as errors by bin(5m)

@@ -1,0 +1,126 @@
+# plumb
+
+A local web UI for **CloudWatch Logs Insights** that makes it easy to drill down into the logs of our Laravel APIs: start broad, narrow down one click at a time, then go back up without losing your place.
+
+- **One toggle between staging and production.** Saved Queries never mention a log group: plumb works them out from the App and the Environment.
+- **Typed parameters.** Saved Queries take `{{tenant}}`, `{{request}}` and similar, and plumb shows a small form to fill them in.
+- **Canonical Fields.** "Request id", "tenant" and others mean the same thing in Access, Usage and Application logs, even though each stores them under a different key. Click a request id anywhere and you get every entry of that Request, queued jobs included.
+- **A Trail of Drill-down steps** (filter, exclude, group by, show entries, declared follow-ups, Request Sets). The Trail lives in the URL, so you can paste it to a teammate.
+- **Live Tail** that starts from whatever step you're on.
+- **Cost safeguards.** plumb shows the bytes scanned for each query, applies a default time range, and asks before a long production query.
+
+Vocabulary: [GLOSSARY.md](GLOSSARY.md). Design decisions: [docs/adr](docs/adr) and [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Try it without AWS
+
+```sh
+make demo          # builds bin/plumb and opens http://localhost:7878 with synthetic logs
+```
+
+## Install
+
+Download the archive for your OS/arch from GitHub Releases, then put `plumb` on your `PATH`.
+
+Building from source needs Go 1.27+ and Node 24+:
+
+```sh
+make build         # → bin/plumb (UI embedded)
+```
+
+> `go install …@latest` gives you a binary **without the UI** (placeholder page only); see DECISIONS D13.
+
+## Set up
+
+1. **AWS credentials.** plumb uses the AWS SDK's default credential chain, so a running **Leapp** session just works. Pass `--profile NAME` to pick a different profile. If credentials expire, the UI asks you to refresh Leapp and retry.
+
+   IAM permissions you need:
+   `logs:DescribeLogGroups`, `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery`, `logs:StartLiveTail`, `sts:GetCallerIdentity`.
+
+2. **Team config.** Clone the team's config repo. To start a new one, copy [`examples/team-config`](examples/team-config):
+
+   ```
+   team-config/
+   ├── plumb.yaml          # log group pattern, Environments, Log Sources, Canonical Fields, guardrails
+   └── queries/*.yaml      # Saved Queries, one per file
+   ```
+
+   Run `plumb validate --config path/to/team-config` to check it.
+
+3. **Run.**
+
+   ```sh
+   plumb serve --config ~/code/team-config      # or: export PLUMB_CONFIG=~/code/team-config
+   ```
+
+   This opens `http://localhost:7878`. The server only listens on localhost and protects its API with a per-run token.
+
+## Using it
+
+| You want to… | Do this |
+|---|---|
+| Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
+| Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
+| See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
+| Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
+| Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
+| Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
+| Zoom in on time | Drag across the histogram or a time-series chart. |
+| Share | **🔗 Copy link** copies a link that reopens the same Trail. |
+| Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
+| Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
+| Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **Reset layout** restores everything. The layout is remembered per browser. |
+
+Shortcut: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query.
+
+### Writing Saved Queries
+
+```yaml
+name: Tenant activity
+description: Requests and server errors over time for one Tenant.
+tags: [tenants]
+sources: [usage]                 # Log Sources this query reads (omit for all)
+params:
+  - name: tenant
+    field: tenant                # a Canonical Field: {{tenant}} becomes a full condition across sources
+    required: true
+  - name: min_status
+    type: int                    # a plain typed literal
+    default: "500"
+query: |
+  filter {{tenant}} and status >= {{min_status}}
+  | stats count(*) as requests by bin(5m)
+followUps:                       # declared Drill-downs offered on result values
+  - on: route
+    label: Logs of these requests
+    query: request-set-logs
+    requestSet: true             # collect the Requests behind the row, then open the target on them
+```
+
+The Environment, Apps and time range are never written into a query: plumb supplies them from the context.
+
+## Development
+
+```sh
+make dev           # Go API (:7878) + Vite with hot reload (:5173); add ARGS=--demo to skip AWS
+make check         # go vet, gofmt, svelte-check
+make test          # Go tests (race, coverage) + Vitest
+make e2e           # Playwright against `plumb serve --demo`
+```
+
+Code map:
+
+| Path | What |
+|---|---|
+| `cmd/plumb` | CLI (`serve`, `validate`, `version`) |
+| `internal/config` | Loads and validates the team YAML |
+| `internal/fields` | Canonical Fields and Log Source rules → Insights expressions; classifies entries |
+| `internal/query` | Saved Query + context → final Insights query (also histogram, entries, Request Set) |
+| `internal/insights` | Runs queries (start/poll/stop) |
+| `internal/catalog` | Discovers Apps × Environments from log group names |
+| `internal/livetail` | Filter → CloudWatch filter pattern translation, StartLiveTail stream |
+| `internal/personal` | SQLite: history, saved Trails, favourites |
+| `internal/httpapi` | JSON + Server-Sent Events API, serves the embedded UI |
+| `internal/demo` | In-memory CloudWatch fake for `--demo` and E2E tests |
+| `web/` | Svelte 5 frontend (`src/lib` is pure logic with unit tests) |
+
+Releases: push a `v*` tag. CI runs the tests, then goreleaser publishes darwin/linux binaries for amd64 and arm64.

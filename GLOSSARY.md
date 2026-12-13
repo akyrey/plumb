@@ -1,0 +1,37 @@
+# Glossary
+
+**App**: One of the team's Laravel APIs whose logs are monitored. Each App writes its own log stream per Environment.
+
+**Environment**: A deployment stage of the Apps, such as staging or production. All Environments live in the same AWS account and region and are told apart only by the names of their log groups.
+
+**Log Group**: The CloudWatch container holding the logs of one App in one Environment. Users don't pick Log Groups directly: the tool works them out from the App and the Environment.
+
+**Log Entry**: One structured (JSON) record written by an App, such as a request, an error or a job event.
+
+**Tenant**: The customer business whose data an API request or job acts on.
+
+**Integrator**: An API client, identified by its client id, that calls the APIs, possibly on behalf of several Tenants.
+
+**Request**: One inbound API call together with all the work it causes, including queued jobs. Every Log Entry it produces shares the same request id.
+
+**Canonical Field**: A team-wide name for one piece of information, such as request id or tenant, that may be stored under a different key in each kind of Log Entry. Pivots and query parameters always use Canonical Fields.
+
+**User**: The end user authenticated through SSO on whose behalf a Request runs. Not to be confused with the Integrator, which is the calling client.
+
+**Log Source**: Which producer wrote a Log Entry: _Access_ (the web server's record of each HTTP request), _Usage_ (a per-request metrics record) or _Application_ (Laravel's own logs). _Avoid_: log kind, log type.
+
+**Execution Context**: Where Application code was running when it wrote an entry: _WEB_ (serving an HTTP request) or _TASK_ (a queued job). _Avoid_: kind, which is only the raw field name.
+
+**Endpoint**: An API operation, identified by HTTP method plus route name (for example `GET api.v1.categories.index`). It never refers to a raw URL path.
+
+**Request Set**: A bounded collection of Requests picked out by one Drill-down step, such as the Requests to one Endpoint that failed. The next step uses it to look at those Requests' Log Entries from any Log Source.
+
+**Saved Query**: A named, reusable query shared with the team. It doesn't depend on an Environment and runs against whichever Environment and Apps are selected when it runs.
+
+**Drill-down**: Going from a broader query to a narrower one by acting on a value in the results, for example from errors per endpoint to the errors of one endpoint.
+
+**Pivot**: The field a Drill-down narrows on, such as endpoint, request, user, tenant or exception class.
+
+**Trail**: The ordered chain of Drill-down steps taken in one investigation. The user can go back to any earlier step without losing its context.
+
+**Live Tail**: Watching new Log Entries as they arrive, instead of querying past ones.
