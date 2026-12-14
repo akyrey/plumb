@@ -1,12 +1,13 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
   import { goTo } from '../lib/trail';
+  import { shareableLink } from '../lib/shell';
 
   const trail = $derived(session.trail!);
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(location.href);
+      await navigator.clipboard.writeText(shareableLink(location));
       session.notify('Link to this Trail copied');
     } catch {
       session.notify('Could not access the clipboard', 'error');

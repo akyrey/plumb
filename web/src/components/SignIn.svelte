@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { get, post } from '../lib/api';
   import { session } from '../lib/session.svelte';
+  import { openExternal } from '../lib/shell';
   import type { LoginStatus } from '../lib/types';
 
   /** How often to ask the server whether the sign-in was approved. */
@@ -23,13 +24,18 @@
     try {
       status = await post<LoginStatus>('/api/auth/login', {});
       // Popup blockers may refuse this (it follows an await): the link below stays available.
-      if (status.verificationUrl) window.open(status.verificationUrl, '_blank', 'noopener');
+      if (status.verificationUrl) openVerification(status.verificationUrl);
       timer = setTimeout(poll, POLL_MS);
     } catch (err) {
       error = message(err);
     } finally {
       busy = false;
     }
+  }
+
+  function openVerification(url: string, e?: MouseEvent) {
+    e?.preventDefault();
+    openExternal(url).catch((err) => (error = message(err)));
   }
 
   async function poll() {
@@ -55,7 +61,12 @@
   {#if status.state === 'pending'}
     <span>
       Approve the request in the AWS page that just opened
-      (<a href={status.verificationUrl} target="_blank" rel="noopener noreferrer">open it again</a>) and check it shows the code
+      (<a
+        href={status.verificationUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onclick={(e) => status.verificationUrl && openVerification(status.verificationUrl, e)}>open it again</a
+      >) and check it shows the code
       <code class="code">{status.userCode}</code>. Waiting…
     </span>
     <button class="ghost" onclick={start} disabled={busy}>Start over</button>
