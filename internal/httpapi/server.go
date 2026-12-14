@@ -63,6 +63,9 @@ type Deps struct {
 	// OpenURL opens a page in the system browser. Set only by the desktop
 	// app, whose webview ignores window.open; nil in the browser.
 	OpenURL func(url string) error
+	// ExtraHead is markup appended to index.html's <head>. The desktop app
+	// uses it to load its webview runtime.
+	ExtraHead string
 }
 
 // state is everything derived from one loaded team config.
@@ -263,6 +266,7 @@ func (s *Server) uiHandler() http.Handler {
 	if s.deps.OpenURL != nil {
 		head += desktopMeta
 	}
+	head += s.deps.ExtraHead
 	page := strings.Replace(string(index), "</head>", head+"</head>", 1)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/")

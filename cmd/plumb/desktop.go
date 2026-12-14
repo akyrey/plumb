@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -31,6 +33,20 @@ const (
 )
 
 var errNoConfigChosen = errors.New("no team config folder chosen")
+
+// The Wails runtime tells Go the page is ready; until then Wails holds
+// back ExecJS, which is how plumb:// links reach an open window.
+const (
+	wailsRuntimePath = "/wails/runtime.js"
+	wailsRuntimeTag  = `<script type="module" src="` + wailsRuntimePath + `"></script>`
+)
+
+// wailsRuntime serves only wailsRuntimePath (the bundled runtime script).
+var wailsRuntime = application.BundledAssetFileServer(emptyFS{})
+
+type emptyFS struct{}
+
+func (emptyFS) Open(string) (fs.File, error) { return nil, fs.ErrNotExist }
 
 // desktopShell runs plumb in a native window. The API server is the same
 // one `plumb serve` uses; Wails hands it the webview's requests directly,
@@ -57,6 +73,11 @@ func desktop(args []string) error {
 	if err != nil {
 		return err
 	}
+	logger, closeLog, err := desktopLogger()
+	if err != nil {
+		return err
+	}
+	defer closeLog()
 	s := &desktopShell{flags: f, prefsPath: prefsPath}
 	// Windows and Linux pass a clicked link as an argument on a cold start.
 	if link, ok := findDeepLink(os.Args[1:]); ok {
@@ -66,6 +87,7 @@ func desktop(args []string) error {
 	s.app = application.New(application.Options{
 		Name:        desktopName,
 		Description: "Drill into CloudWatch Logs Insights",
+		Logger:      logger,
 		Assets:      application.AssetOptions{Handler: probeHandler(s, http.HandlerFunc(s.serveHTTP))},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -94,7 +116,19 @@ func desktop(args []string) error {
 	return err
 }
 
+func desktopLogger() (*slog.Logger, func(), error) {
+	path, err := desktopLogPath()
+	if err != nil {
+		return nil, nil, err
+	}
+	return openDesktopLog(path)
+}
+
 func (s *desktopShell) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == wailsRuntimePath {
+		wailsRuntime.ServeHTTP(w, r)
+		return
+	}
 	h := s.handler.Load()
 	if h == nil {
 		http.Error(w, "plumb is starting", http.StatusServiceUnavailable)
@@ -110,13 +144,14 @@ func (s *desktopShell) start() {
 		slog.Warn("ignoring desktop prefs", "err", err)
 	}
 	dir := desktopConfigDir(s.flags.config, prefs)
-	if dir == "" {
+	chosen := dir == ""
+	if chosen {
 		if dir, err = s.chooseConfigDir(); err != nil {
 			s.quitWith(err)
 			return
 		}
 	}
-	if err := s.load(dir); err != nil {
+	if err := s.load(dir, chosen); err != nil {
 		s.quitWith(err)
 		return
 	}
@@ -124,9 +159,11 @@ func (s *desktopShell) start() {
 }
 
 // load builds a server for the team config in dir and swaps it in,
-// closing the previous one. The folder is remembered once it loads.
-func (s *desktopShell) load(dir string) error {
-	srv, closeStore, err := newServer(context.Background(), s.flags, dir, s.app.Browser.OpenURL)
+// closing the previous one. A folder the user picked (remember) is saved
+// once it loads; --config and $PLUMB_CONFIG are never written to the prefs.
+func (s *desktopShell) load(dir string, remember bool) error {
+	hooks := desktopHooks{openURL: s.app.Browser.OpenURL, extraHead: wailsRuntimeTag}
+	srv, closeStore, err := newServer(context.Background(), s.flags, dir, hooks)
 	if err != nil {
 		return fmt.Errorf("load team config %s: %w", dir, err)
 	}
@@ -139,6 +176,9 @@ func (s *desktopShell) load(dir string) error {
 	s.mu.Unlock()
 	if previous != nil {
 		previous()
+	}
+	if !remember {
+		return nil
 	}
 	if err := saveDesktopPrefs(s.prefsPath, desktopPrefs{ConfigDir: dir}); err != nil {
 		slog.Warn("could not remember the team config folder", "err", err)
@@ -160,7 +200,11 @@ func (s *desktopShell) chooseConfigDir() (string, error) {
 	if dir == "" {
 		return "", errNoConfigChosen
 	}
-	return dir, nil
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", dir, err)
+	}
+	return abs, nil
 }
 
 // changeConfigDir lets the user switch team config without restarting.
@@ -170,7 +214,7 @@ func (s *desktopShell) changeConfigDir() {
 		return
 	}
 	if err == nil {
-		err = s.load(dir)
+		err = s.load(dir, true)
 	}
 	if err != nil {
 		s.showError("Could not switch team config", err)
@@ -234,6 +278,7 @@ func (s *desktopShell) openLink(link string) {
 	}
 	s.mu.Unlock()
 
+	slog.Info("open link", "fragment", frag)
 	if frag != "" {
 		// The UI follows location changes (popstate), like Back/Forward.
 		js, _ := json.Marshal("#" + frag)

@@ -3,8 +3,10 @@ BIN       := bin/plumb
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 DEV_TOKEN := plumb-dev-token
+APP       := bin/plumb.app
+MACOS_MIN := 13.0
 
-.PHONY: all build web test test-go test-web check e2e demo dev
+.PHONY: all build web test test-go test-web check e2e demo dev desktop
 
 all: check test build
 
@@ -17,6 +19,13 @@ web: web/node_modules ## Build the frontend into web/build
 
 build: web ## Build bin/plumb with the UI embedded
 	go build -tags embedui -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/plumb
+
+desktop: web ## Build bin/plumb.app, the native desktop app (macOS)
+	mkdir -p $(APP)/Contents/MacOS
+	MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) CGO_CFLAGS=-mmacosx-version-min=$(MACOS_MIN) CGO_LDFLAGS=-mmacosx-version-min=$(MACOS_MIN) \
+		go build -tags 'embedui desktop' -ldflags "$(LDFLAGS)" -o $(APP)/Contents/MacOS/plumb ./cmd/plumb
+	sed 's/@VERSION@/$(VERSION)/' packaging/macos/Info.plist > $(APP)/Contents/Info.plist
+	codesign --force --sign - $(APP)
 
 test: test-go test-web
 

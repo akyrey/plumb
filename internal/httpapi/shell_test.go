@@ -91,3 +91,16 @@ func TestIndexDeclaresTheDesktopShell(t *testing.T) {
 		})
 	}
 }
+
+func TestIndexIncludesExtraHead(t *testing.T) {
+	h := newHarness(t, nil)
+	h.srv.deps.ExtraHead = `<script type="module" src="/wails/runtime.js"></script>`
+	h.h = h.srv.Handler()
+
+	rec := httptest.NewRecorder()
+	h.h.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/", nil))
+
+	if !strings.Contains(rec.Body.String(), `<script type="module" src="/wails/runtime.js"></script></head>`) {
+		t.Errorf("index.html head lacks the extra markup: %s", rec.Body)
+	}
+}

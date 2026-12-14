@@ -151,7 +151,7 @@ func serve(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv, closeStore, err := newServer(ctx, f, configDir(f.config), nil)
+	srv, closeStore, err := newServer(ctx, f, configDir(f.config), desktopHooks{})
 	if err != nil {
 		return err
 	}
@@ -159,10 +159,16 @@ func serve(args []string, stdout io.Writer) error {
 	return listen(ctx, srv, f, stdout)
 }
 
+// desktopHooks are what the desktop app adds to the API server.
+type desktopHooks struct {
+	openURL   func(string) error
+	extraHead string
+}
+
 // newServer loads the team config in dir, opens the personal store and
-// builds the API server. openURL is set only by the desktop app. The
+// builds the API server. shell is empty except in the desktop app. The
 // returned func closes the store.
-func newServer(ctx context.Context, f serveFlags, dir string, openURL func(string) error) (*httpapi.Server, func(), error) {
+func newServer(ctx context.Context, f serveFlags, dir string, shell desktopHooks) (*httpapi.Server, func(), error) {
 	cfg, err := config.Load(dir)
 	if err != nil {
 		return nil, nil, err
@@ -186,7 +192,8 @@ func newServer(ctx context.Context, f serveFlags, dir string, openURL func(strin
 	deps.Store = store
 	deps.UI = web.UI()
 	deps.Token = os.Getenv(devTokenEnvVar)
-	deps.OpenURL = openURL
+	deps.OpenURL = shell.openURL
+	deps.ExtraHead = shell.extraHead
 	srv, err := httpapi.New(deps)
 	if err != nil {
 		closeStore()
