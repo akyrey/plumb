@@ -23,6 +23,19 @@ jobs:
         if: failure()
         with: { name: playwright-traces, path: web/test-results }
 
+  desktop:
+    # The native app needs CGO and the macOS SDK, so it builds on macOS.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: go vet -tags desktop ./cmd/plumb
+      - run: make desktop DESKTOP_ARCHS="arm64 amd64"
+      - run: lipo -info bin/plumb.app/Contents/MacOS/plumb && codesign --verify bin/plumb.app
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
@@ -38,3 +51,54 @@ jobs:
       - uses: goreleaser/goreleaser-action@v6
         with: { args: release --clean }
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+
+  release-app:
+    # Attaches the universal plumb.app to the release goreleaser created, then
+    # publishes the plumb cask to akyrey/homebrew-tap. Pre-release tags
+    # (v1.2.3-rc1) get the app but not the cask.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, desktop]
+    runs-on: macos-latest
+    permissions: { contents: write }
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Build the universal app
+        run: make desktop-zip VERSION="$TAG" DESKTOP_ARCHS="arm64 amd64"
+      - name: Attach it to the release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: gh release upload "$TAG" bin/plumb_*_macos.zip --clobber
+      - name: Check the tap token
+        if: ${{ !contains(github.ref_name, '-') }}
+        env: { HOMEBREW_TAP_GITHUB_TOKEN: "${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}" }
+        run: |
+          if [ -z "$HOMEBREW_TAP_GITHUB_TOKEN" ]; then
+            echo "::error::Add the HOMEBREW_TAP_GITHUB_TOKEN secret (a token that can push to akyrey/homebrew-tap) to publish the cask."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        if: ${{ !contains(github.ref_name, '-') }}
+        with:
+          repository: akyrey/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          path: tap
+      - name: Publish the cask
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          packaging/homebrew/render-cask.sh "${TAG#v}" bin/plumb_"${TAG#v}"_macos.zip > tap/Casks/plumb.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/plumb.rb
+          if git diff --cached --quiet; then
+            echo "Cask already up to date"
+            exit 0
+          fi
+          git commit -m "Brew cask update for plumb version $TAG"
+          git push
