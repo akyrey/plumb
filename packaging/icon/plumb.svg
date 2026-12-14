@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- plumb app icon: a plumb line dropping through rows of logs. -->
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0" stop-color="#4f8ff7"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="bob" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d6e4ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g fill="#ffffff" fill-opacity="0.2">
+    <rect x="236" y="318" width="226" height="34" rx="17"/>
+    <rect x="562" y="318" width="226" height="34" rx="17"/>
+    <rect x="236" y="410" width="168" height="34" rx="17"/>
+    <rect x="562" y="410" width="196" height="34" rx="17"/>
+    <rect x="236" y="502" width="204" height="34" rx="17"/>
+    <rect x="562" y="502" width="140" height="34" rx="17"/>
+  </g>
+  <line x1="512" y1="226" x2="512" y2="590" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>
+  <circle cx="512" cy="226" r="32" fill="#ffffff"/>
+  <!-- the bob: a neck, then a kite tapering to the point -->
+  <rect x="482" y="578" width="60" height="44" rx="12" fill="#ffffff"/>
+  <path d="M488 622 H536 L614 690 L512 838 L410 690 Z" fill="url(#bob)" stroke="url(#bob)" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M512 622 L614 690 L512 838 Z" fill="#1d4ed8" fill-opacity="0.12"/>
+</svg>

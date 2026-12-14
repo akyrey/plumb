@@ -10,6 +10,8 @@
 	<string>io.github.akyrey.plumb</string>
 	<key>CFBundleExecutable</key>
 	<string>plumb</string>
+	<key>CFBundleIconFile</key>
+	<string>plumb</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
