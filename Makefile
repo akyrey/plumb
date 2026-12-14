@@ -6,7 +6,7 @@ DEV_TOKEN := plumb-dev-token
 APP       := bin/plumb.app
 MACOS_MIN := 13.0
 
-.PHONY: all build web test test-go test-web check e2e demo dev desktop
+.PHONY: all build web test test-go test-web check e2e demo dev desktop icon
 
 all: check test build
 
@@ -25,7 +25,12 @@ desktop: web ## Build bin/plumb.app, the native desktop app (macOS)
 	MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) CGO_CFLAGS=-mmacosx-version-min=$(MACOS_MIN) CGO_LDFLAGS=-mmacosx-version-min=$(MACOS_MIN) \
 		go build -tags 'embedui desktop' -ldflags "$(LDFLAGS)" -o $(APP)/Contents/MacOS/plumb ./cmd/plumb
 	sed 's/@VERSION@/$(VERSION)/' packaging/macos/Info.plist > $(APP)/Contents/Info.plist
+	mkdir -p $(APP)/Contents/Resources
+	cp packaging/macos/plumb.icns $(APP)/Contents/Resources/plumb.icns
 	codesign --force --sign - $(APP)
+
+icon: ## Re-render the app icons from packaging/icon/plumb.svg (macOS + ImageMagick)
+	packaging/icon/build.sh
 
 test: test-go test-web
 

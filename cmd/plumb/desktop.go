@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,12 @@ type emptyFS struct{}
 
 func (emptyFS) Open(string) (fs.File, error) { return nil, fs.ErrNotExist }
 
+// appIcon is the window and Dock icon when not running from the .app
+// bundle (which has its own .icns). Rendered by `make icon`.
+//
+//go:embed appicon.png
+var appIcon []byte
+
 // desktopShell runs plumb in a native window. The API server is the same
 // one `plumb serve` uses; Wails hands it the webview's requests directly,
 // so no port is opened and nothing keeps running after the window closes.
@@ -88,7 +95,8 @@ func desktop(args []string) error {
 		Name:        desktopName,
 		Description: "Drill into CloudWatch Logs Insights",
 		Logger:      logger,
-		Assets:      application.AssetOptions{Handler: probeHandler(s, http.HandlerFunc(s.serveHTTP))},
+		Icon:        appIcon,
+		Assets:      application.AssetOptions{Handler: http.HandlerFunc(s.serveHTTP)},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},

@@ -26,6 +26,9 @@ through a `plumb://` scheme. No tray icon.
   arrives through single-instance / `ApplicationLaunchedWithUrl` and is
   applied with `location.hash = …` (the UI follows popstate).
 - Closing the last window quits. Logs: `~/Library/Logs/plumb.log`.
+- Icon: source `packaging/icon/plumb.svg`. `make icon` re-renders the
+  committed `packaging/macos/plumb.icns` (bundle) and `cmd/plumb/appicon.png`
+  (window/Dock icon when run outside the bundle); needs macOS + ImageMagick.
 
 ## Verified (macOS 27.2, arm64)
 
@@ -37,8 +40,8 @@ through a `plumb://` scheme. No tray icon.
 | `plumb://` while running | Reaches the open window in ~7 ms, no second process |
 | Browser build (`go test ./...`, web tests) | Unchanged, all green |
 
-Re-run with `PLUMB_DESKTOP_PROBE=sse` (exercises API + Live Tail, quits) or
-`PLUMB_DESKTOP_PROBE=links` (logs the Trail fragment on load and change).
+These were checked with a temporary self-test script injected into the page
+(`PLUMB_DESKTOP_PROBE`, removed since; see commit 4ff8229 to bring it back).
 
 Gotchas found:
 
@@ -53,11 +56,10 @@ Gotchas found:
 
 1. Manual pass through the UI: SSO sign-in in the real app, folder picker on
    first launch, Change Team Config Folder, Cmd+C/V in the query editor.
-2. Remove or gate the probe (`desktop_probe.go`) before shipping.
-3. App icon, About panel, window size/position memory.
-4. Signing and notarization (Developer ID), `.dmg`, goreleaser/CI on a macOS
+2. About panel, window size/position memory.
+3. Signing and notarization (Developer ID), `.dmg`, goreleaser/CI on a macOS
    runner. Then Windows (WebView2) and Linux (webkit2gtk) builds.
-5. Links pasted in Slack may not be clickable (custom scheme). Consider an
+4. Links pasted in Slack may not be clickable (custom scheme). Consider an
    https redirect page if that matters.
-6. Decide whether the desktop app replaces `plumb serve` or ships alongside;
+5. Decide whether the desktop app replaces `plumb serve` or ships alongside;
    update README, DECISIONS (new D-entry) and PLAN.
