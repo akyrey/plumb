@@ -10,6 +10,7 @@
   import LiveTail from './components/LiveTail.svelte';
   import ValueMenu from './components/ValueMenu.svelte';
   import Overlays from './components/Overlays.svelte';
+  import SignIn from './components/SignIn.svelte';
   import Splitter from './components/Splitter.svelte';
   import { layout } from './lib/layout.svelte';
 
@@ -22,6 +23,9 @@
   });
 
   const boot = $derived(session.boot);
+  const credentialsProblem = $derived(
+    boot?.identityError?.code === 'credentials' || boot?.catalogError?.code === 'credentials',
+  );
 </script>
 
 <div class="app" class:danger={session.danger}>
@@ -48,9 +52,10 @@
     {/if}
     {#if boot.identityError || boot.catalogError}
       <div class="err-box banner">
-        <strong>{boot.identityError?.code === 'credentials' || boot.catalogError?.code === 'credentials' ? 'AWS credentials' : 'AWS error'}:</strong>
+        <strong>{credentialsProblem ? 'AWS sign-in' : 'AWS error'}:</strong>
         {boot.identityError?.message ?? boot.catalogError?.message}
-        <button onclick={() => session.loadBootstrap(true).then(() => session.refresh())}>Retry</button>
+        <button onclick={() => session.reconnect()}>Retry</button>
+        {#if credentialsProblem && boot.canSignIn}<SignIn />{/if}
       </div>
     {/if}
     <div class="body">

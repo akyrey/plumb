@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 )
@@ -54,36 +55,20 @@ func TestWhoAmI(t *testing.T) {
 	}
 }
 
-func isolateAWSEnv(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("AWS_CONFIG_FILE", dir+"/config")
-	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", dir+"/credentials")
-	t.Setenv("AWS_PROFILE", "")
-	t.Setenv("AWS_REGION", "")
-	t.Setenv("AWS_DEFAULT_REGION", "")
-}
-
-func TestNewUsesRegionOption(t *testing.T) {
-	isolateAWSEnv(t)
-	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
-	c, err := New(context.Background(), Options{Region: "eu-south-1"})
+func TestNewBuildsClients(t *testing.T) {
+	creds := credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "secret", "")
+	c, err := New(Options{Region: "eu-south-1", Credentials: creds})
 	if err != nil || c.Region != "eu-south-1" || c.Logs == nil || c.STS == nil {
 		t.Fatalf("New = %+v, %v", c, err)
 	}
 }
 
-func TestNewWithoutRegionFails(t *testing.T) {
-	isolateAWSEnv(t)
-	if _, err := New(context.Background(), Options{}); err == nil {
-		t.Fatal("want missing region error")
+func TestNewValidatesOptions(t *testing.T) {
+	creds := credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "secret", "")
+	if _, err := New(Options{Credentials: creds}); err == nil {
+		t.Error("want missing region error")
 	}
-}
-
-func TestNewUnknownProfileFails(t *testing.T) {
-	isolateAWSEnv(t)
-	if _, err := New(context.Background(), Options{Profile: "does-not-exist", Region: "eu-west-1"}); err == nil {
-		t.Fatal("want unknown profile error")
+	if _, err := New(Options{Region: "eu-west-1"}); err == nil {
+		t.Error("want missing credentials error")
 	}
 }

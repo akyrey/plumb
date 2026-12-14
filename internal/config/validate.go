@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ var nameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 func Validate(cfg *Config) error {
 	var p problems
 	validatePattern(cfg, &p)
+	validateSSO(cfg.SSO, &p)
 	validateGuardrails(cfg, &p)
 	validateSources(cfg, &p)
 	validateFields(cfg, &p)
@@ -46,6 +48,33 @@ func validatePattern(cfg *Config, p *problems) {
 	}
 	if strings.Count(pat, "{env}") != 1 || strings.Count(pat, "{app}") != 1 {
 		p.add("logGroupPattern %q must contain {env} and {app} exactly once", pat)
+	}
+}
+
+var (
+	awsRegionRE = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]+$`)
+	accountIDRE = regexp.MustCompile(`^[0-9]{12}$`)
+	roleNameRE  = regexp.MustCompile(`^[A-Za-z0-9+=,.@_-]{1,64}$`)
+)
+
+// validateSSO checks the sso section when present. It is optional so that
+// `plumb serve --demo` and `plumb validate` work without it; `plumb serve`
+// requires it.
+func validateSSO(s SSO, p *problems) {
+	if s.IsEmpty() {
+		return
+	}
+	if u, err := url.Parse(s.StartURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		p.add("sso.startUrl %q must be an https URL, e.g. https://my-org.awsapps.com/start", s.StartURL)
+	}
+	if !awsRegionRE.MatchString(s.Region) {
+		p.add("sso.region %q must be an AWS region, e.g. eu-west-1", s.Region)
+	}
+	if !accountIDRE.MatchString(s.AccountID) {
+		p.add("sso.accountId %q must be a 12-digit AWS account id (quote it in YAML)", s.AccountID)
+	}
+	if !roleNameRE.MatchString(s.RoleName) {
+		p.add("sso.roleName %q must be the name of a permission set, e.g. ReadOnly", s.RoleName)
 	}
 }
 

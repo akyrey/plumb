@@ -1,6 +1,10 @@
-// Package awsx builds AWS clients from the local credential chain (Leapp,
-// SSO, env vars, --profile) and turns credential failures into a clear,
-// typed error.
+// Package awsx signs in through AWS IAM Identity Center (SSO), builds AWS
+// clients from the resulting short-lived role credentials, and turns
+// credential failures into a clear, typed error.
+//
+// plumb never reads ~/.aws (config, credentials or the SSO cache) and never
+// uses credentials from environment variables: the SSO tokens live in the OS
+// keychain and role credentials only in memory.
 package awsx
 
 import (
@@ -10,14 +14,13 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 )
 
 // CredentialsHint is shown whenever AWS rejects or cannot find credentials.
-const CredentialsHint = "AWS credentials are missing or expired: start or refresh your Leapp session (or pass --profile) and retry"
+const CredentialsHint = "AWS SSO session is missing or expired: sign in again (Sign in button, or `plumb login`) and retry"
 
 // ErrCredentials marks errors caused by missing or expired credentials.
 var ErrCredentials = errors.New(CredentialsHint)
@@ -29,28 +32,23 @@ type Clients struct {
 	Region string
 }
 
-// Options selects the profile and region; empty values use the SDK defaults.
+// Options selects the region and where credentials come from.
 type Options struct {
-	Profile string
-	Region  string
+	Region      string
+	Credentials aws.CredentialsProvider
 }
 
-// New loads the default credential chain and builds clients.
-func New(ctx context.Context, opts Options) (*Clients, error) {
-	var loaders []func(*awsconfig.LoadOptions) error
-	if opts.Profile != "" {
-		loaders = append(loaders, awsconfig.WithSharedConfigProfile(opts.Profile))
+// New builds clients. The AWS config is assembled by hand rather than with
+// config.LoadDefaultConfig, so no shared config file, credentials file or
+// environment credential is ever consulted.
+func New(opts Options) (*Clients, error) {
+	if opts.Region == "" {
+		return nil, errors.New("no AWS region: set region (or sso.region) in plumb.yaml, or pass --region")
 	}
-	if opts.Region != "" {
-		loaders = append(loaders, awsconfig.WithRegion(opts.Region))
+	if opts.Credentials == nil {
+		return nil, errors.New("no AWS credentials provider")
 	}
-	cfg, err := awsconfig.LoadDefaultConfig(ctx, loaders...)
-	if err != nil {
-		return nil, fmt.Errorf("load AWS config: %w", Classify(err))
-	}
-	if cfg.Region == "" {
-		return nil, errors.New("no AWS region: set region in plumb.yaml, AWS_REGION, or your profile")
-	}
+	cfg := aws.Config{Region: opts.Region, Credentials: opts.Credentials}
 	return &Clients{
 		Logs:   cloudwatchlogs.NewFromConfig(cfg),
 		STS:    sts.NewFromConfig(cfg),

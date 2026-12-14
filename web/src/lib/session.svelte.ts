@@ -115,6 +115,13 @@ class Session {
     }
   }
 
+  /** Reloads everything after signing in or out of AWS: identity, log groups, then the current step. */
+  async reconnect() {
+    await this.loadBootstrap(true);
+    if (this.trail) this.refresh();
+    else this.#fromLocation();
+  }
+
   #defaultTrail(): T.Trail | null {
     const envs = this.boot?.catalog?.environments ?? [];
     if (!envs.length) return null;

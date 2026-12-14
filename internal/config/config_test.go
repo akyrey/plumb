@@ -78,6 +78,10 @@ func TestValidationProblems(t *testing.T) {
 		{"param unknown field", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: filter {{a}}\nparams:\n  - {name: a, field: nope}\n"}, `unknown Canonical Field "nope"`},
 		{"enum without values", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: filter x = {{a}}\nparams:\n  - {name: a, type: enum}\n"}, "type enum needs values"},
 		{"bad int default", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: filter x = {{a}}\nparams:\n  - {name: a, type: int, default: abc}\n"}, "is not an int"},
+		{"sso bad start url", minimalMain + ssoBlock("http://x", "eu-west-1", "123456789012", "ReadOnly"), nil, "sso.startUrl"},
+		{"sso bad region", minimalMain + ssoBlock("https://x.awsapps.com/start", "moon", "123456789012", "ReadOnly"), nil, "sso.region"},
+		{"sso bad account", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "12345", "ReadOnly"), nil, "sso.accountId"},
+		{"sso missing role", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "123456789012", ""), nil, "sso.roleName"},
 		{"query sources unknown", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nsources: [nope]\n"}, `unknown Log Source "nope"`},
 	}
 	for _, tt := range tests {
@@ -188,5 +192,21 @@ func TestDuplicateQueryIDs(t *testing.T) {
 	_, err := Load(dir)
 	if err == nil || !strings.Contains(err.Error(), "two files define this Saved Query") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func ssoBlock(startURL, region, account, role string) string {
+	return "sso:\n  startUrl: \"" + startURL + "\"\n  region: \"" + region + "\"\n  accountId: \"" + account + "\"\n  roleName: \"" + role + "\"\n"
+}
+
+func TestLoadSSO(t *testing.T) {
+	dir := writeConfig(t, minimalMain+ssoBlock("https://my-org.awsapps.com/start", "eu-west-1", "123456789012", "ReadOnly"), nil)
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := SSO{StartURL: "https://my-org.awsapps.com/start", Region: "eu-west-1", AccountID: "123456789012", RoleName: "ReadOnly"}
+	if cfg.SSO != want {
+		t.Errorf("SSO = %+v, want %+v", cfg.SSO, want)
 	}
 }

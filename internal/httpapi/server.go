@@ -49,6 +49,8 @@ type Deps struct {
 	Region    string
 	Store     *personal.Store
 	Tail      livetail.Starter
+	// Auth handles AWS SSO sign-in; nil when there is nothing to sign in to.
+	Auth Auth
 	// UI is the built frontend; nil serves a placeholder page.
 	UI  fs.FS
 	Now func() time.Time
@@ -164,6 +166,9 @@ func (s *Server) Handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/bootstrap", s.handleBootstrap)
 	api.HandleFunc("GET /api/catalog", s.handleCatalog)
+	api.HandleFunc("POST /api/auth/login", s.handleLogin)
+	api.HandleFunc("GET /api/auth/login", s.handleLoginStatus)
+	api.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	api.HandleFunc("POST /api/config/reload", s.handleReload)
 	api.HandleFunc("POST /api/compile", s.handleCompile)
 	api.HandleFunc("POST /api/runs", s.handleStartRun)

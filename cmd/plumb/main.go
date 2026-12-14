@@ -55,6 +55,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return serve(args[1:], stdout)
 	case "validate":
 		return validate(args[1:], stdout)
+	case "login":
+		return login(args[1:], stdout)
+	case "logout":
+		return logout(args[1:], stdout)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "plumb", version)
 		return nil
@@ -71,12 +75,18 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `plumb: drill into CloudWatch Logs Insights from a local web UI
 
 Usage:
-  plumb serve    [--config DIR] [--profile NAME] [--region R] [--port N] [--no-open] [--db FILE] [--demo]
+  plumb serve    [--config DIR] [--region R] [--port N] [--no-open] [--db FILE] [--demo]
+  plumb login    [--config DIR] [--no-open]
+  plumb logout   [--config DIR]
   plumb validate [--config DIR]
   plumb version
 
 --config defaults to $PLUMB_CONFIG, then the current directory. It must
 contain plumb.yaml (see examples/team-config).
+
+plumb signs in through AWS IAM Identity Center (SSO) using the sso section of
+plumb.yaml, and keeps its tokens in the OS keychain. It never reads ~/.aws.
+You can sign in from the web UI, or with "plumb login" beforehand.
 `)
 }
 
@@ -106,17 +116,16 @@ func validate(args []string, stdout io.Writer) error {
 }
 
 type serveFlags struct {
-	config, profile, region, db string
-	port                        int
-	noOpen, demo                bool
+	config, region, db string
+	port               int
+	noOpen, demo       bool
 }
 
 func parseServe(args []string) (serveFlags, error) {
 	var f serveFlags
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.StringVar(&f.config, "config", "", "team config directory (default $PLUMB_CONFIG or .)")
-	fs.StringVar(&f.profile, "profile", "", "AWS profile (default: SDK default chain, e.g. Leapp)")
-	fs.StringVar(&f.region, "region", "", "AWS region (default: plumb.yaml, then AWS config)")
+	fs.StringVar(&f.region, "region", "", "AWS region of the log groups (default: plumb.yaml region, then sso.region)")
 	fs.StringVar(&f.db, "db", "", "personal SQLite file (default ~/.config/plumb/plumb.db)")
 	fs.IntVar(&f.port, "port", defaultPort, "port to listen on (localhost only)")
 	fs.BoolVar(&f.noOpen, "no-open", false, "do not open the browser")
@@ -137,7 +146,7 @@ func serve(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	deps, err := backend(ctx, f, cfg)
+	deps, err := backend(f, cfg)
 	if err != nil {
 		return err
 	}
@@ -158,18 +167,19 @@ func serve(args []string, stdout io.Writer) error {
 	return listen(ctx, srv, f, stdout)
 }
 
-// backend returns the AWS-facing dependencies: real clients, or the
-// in-memory demo backend with --demo.
-func backend(ctx context.Context, f serveFlags, cfg *config.Config) (httpapi.Deps, error) {
+// backend returns the AWS-facing dependencies: real clients signed in
+// through AWS SSO, or the in-memory demo backend with --demo.
+func backend(f serveFlags, cfg *config.Config) (httpapi.Deps, error) {
 	if f.demo {
 		b := demo.NewBackend(time.Now(), demoDays)
 		return httpapi.Deps{Logs: b, STS: b, Region: "demo", Tail: b}, nil
 	}
-	region := f.region
-	if region == "" {
-		region = cfg.Region
+	session, err := ssoSession(cfg)
+	if err != nil {
+		return httpapi.Deps{}, err
 	}
-	clients, err := awsx.New(ctx, awsx.Options{Profile: f.profile, Region: region})
+	region := firstNonEmpty(f.region, cfg.Region, cfg.SSO.Region)
+	clients, err := awsx.New(awsx.Options{Region: region, Credentials: session.Credentials()})
 	if err != nil {
 		return httpapi.Deps{}, err
 	}
@@ -178,7 +188,17 @@ func backend(ctx context.Context, f serveFlags, cfg *config.Config) (httpapi.Dep
 		STS:    clients.STS,
 		Region: clients.Region,
 		Tail:   livetail.SDKStarter{API: clients.Logs},
+		Auth:   session,
 	}, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func openStore(ctx context.Context, path string) (*personal.Store, error) {

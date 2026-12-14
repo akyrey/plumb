@@ -85,6 +85,7 @@ type harness struct {
 	logs   *fakeLogs
 	tail   *fakeTail
 	cfgDir string
+	auth   *fakeAuth
 }
 
 func copyExampleConfig(t *testing.T) string {
@@ -122,16 +123,17 @@ func newHarness(t *testing.T, stsErr error) *harness {
 	logs := &fakeLogs{}
 	tail := &fakeTail{}
 	dir := copyExampleConfig(t)
+	auth := &fakeAuth{}
 	srv, err := New(Deps{
 		ConfigDir: dir, Logs: logs, STS: fakeSTS{err: stsErr}, Region: "eu-west-1",
-		Store: store, Tail: tail, Token: testToken,
+		Store: store, Tail: tail, Token: testToken, Auth: auth,
 		UI:  fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body>app</body></html>")}, "app.js": {Data: []byte("js")}},
 		Now: func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{t: t, srv: srv, h: srv.Handler(), logs: logs, tail: tail, cfgDir: dir}
+	return &harness{t: t, srv: srv, h: srv.Handler(), logs: logs, tail: tail, cfgDir: dir, auth: auth}
 }
 
 func (h *harness) do(method, path string, body any) (*httptest.ResponseRecorder, envelopeIn) {
@@ -233,7 +235,7 @@ func TestBootstrapReportsCredentialError(t *testing.T) {
 	_, env := h.do("GET", "/api/bootstrap", nil)
 	var b struct{ IdentityError *errorBody }
 	json.Unmarshal(env.Data, &b)
-	if b.IdentityError == nil || b.IdentityError.Code != CodeCredentials || !strings.Contains(b.IdentityError.Message, "Leapp") {
+	if b.IdentityError == nil || b.IdentityError.Code != CodeCredentials || !strings.Contains(b.IdentityError.Message, "sign in") {
 		t.Errorf("identityError = %+v", b.IdentityError)
 	}
 }

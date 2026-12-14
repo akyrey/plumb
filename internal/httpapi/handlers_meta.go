@@ -21,6 +21,7 @@ import (
 type bootstrap struct {
 	Identity      *awsx.Identity   `json:"identity,omitempty"`
 	IdentityError *errorBody       `json:"identityError,omitempty"`
+	CanSignIn     bool             `json:"canSignIn"`
 	Config        configSummary    `json:"config"`
 	ConfigError   string           `json:"configError,omitempty"`
 	Catalog       *catalog.Catalog `json:"catalog,omitempty"`
@@ -44,6 +45,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		out.ConfigError = err.Error()
 	}
 	out.Config = summarize(s.state().cfg)
+	out.CanSignIn = s.deps.Auth != nil
 
 	if id, err := awsx.WhoAmI(r.Context(), s.deps.STS, s.deps.Region); err != nil {
 		out.IdentityError = errBody(err)

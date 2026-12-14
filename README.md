@@ -31,9 +31,19 @@ make build         # → bin/plumb (UI embedded)
 
 ## Set up
 
-1. **AWS credentials.** plumb uses the AWS SDK's default credential chain, so a running **Leapp** session just works. Pass `--profile NAME` to pick a different profile. If credentials expire, the UI asks you to refresh Leapp and retry.
+1. **AWS sign-in (IAM Identity Center / SSO).** plumb signs in by itself through AWS SSO, using the `sso` section of `plumb.yaml`:
 
-   IAM permissions you need:
+   ```yaml
+   sso:
+     startUrl: https://my-org.awsapps.com/start   # AWS access portal URL
+     region: eu-west-1                            # region of the Identity Center instance
+     accountId: "123456789012"                    # account holding the log groups
+     roleName: ReadOnly                           # permission set to use
+   ```
+
+   Click **Sign in with AWS SSO** in the UI (or run `plumb login` beforehand), approve the request in the browser page that opens and check the code matches. plumb keeps the SSO tokens in your **OS keychain** (service `plumb`; macOS Keychain or the Linux Secret Service) and refreshes them on its own. Role credentials are only ever held in memory. plumb **never reads `~/.aws`** (config, credentials or the SSO cache) and ignores AWS credentials in environment variables. **Sign out** in the header (or `plumb logout`) ends the session and removes the tokens from the keychain.
+
+   The permission set needs:
    `logs:DescribeLogGroups`, `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery`, `logs:StartLiveTail`, `sts:GetCallerIdentity`.
 
 2. **Team config.** Clone the team's config repo. To start a new one, copy [`examples/team-config`](examples/team-config):

@@ -22,6 +22,7 @@
   import Chart from './Chart.svelte';
   import JsonTree from './JsonTree.svelte';
   import CollapseButton from './CollapseButton.svelte';
+  import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
   import { layout } from '../lib/layout.svelte';
 
@@ -115,7 +116,8 @@
 
   {#if run.error}
     <div class={run.phase === 'cancelled' ? 'warn-box' : 'err-box'} data-testid="run-error">
-      {#if run.errorCode === 'credentials'}<strong>AWS credentials: </strong>{/if}{run.error}
+      {#if run.errorCode === 'credentials'}<strong>AWS sign-in: </strong>{/if}{run.error}
+      {#if run.errorCode === 'credentials' && session.boot?.canSignIn}<SignIn />{/if}
     </div>
   {/if}
 

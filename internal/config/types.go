@@ -25,6 +25,7 @@ const (
 // Config is the fully loaded team configuration.
 type Config struct {
 	Region          string                         `yaml:"region"`
+	SSO             SSO                            `yaml:"sso"`
 	LogGroupPattern string                         `yaml:"logGroupPattern"`
 	Apps            map[string]AppOverride         `yaml:"apps"`
 	Environments    map[string]EnvironmentOverride `yaml:"environments"`
@@ -36,6 +37,25 @@ type Config struct {
 	Queries []SavedQuery `yaml:"-"`
 	// Dir is the team config directory the config was loaded from.
 	Dir string `yaml:"-"`
+}
+
+// SSO tells plumb how to sign in through AWS IAM Identity Center (SSO).
+// None of these values is secret: they only say where to sign in and which
+// role to use. Tokens live in the OS keychain, never in ~/.aws.
+type SSO struct {
+	// StartURL is the AWS access portal URL, e.g. https://my-org.awsapps.com/start.
+	StartURL string `yaml:"startUrl"`
+	// Region is the region of the Identity Center instance.
+	Region string `yaml:"region"`
+	// AccountID is the AWS account that holds the log groups.
+	AccountID string `yaml:"accountId"`
+	// RoleName is the permission set (role) to assume in AccountID.
+	RoleName string `yaml:"roleName"`
+}
+
+// IsEmpty reports whether no SSO setting is given.
+func (s SSO) IsEmpty() bool {
+	return s == SSO{}
 }
 
 // AppOverride customises a discovered App.

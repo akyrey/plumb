@@ -4,12 +4,26 @@
   import AppsPicker from './AppsPicker.svelte';
   import RangePicker from './RangePicker.svelte';
   import { layout } from '../lib/layout.svelte';
+  import { post } from '../lib/api';
 
   const boot = $derived(session.boot!);
   const envs = $derived(boot.catalog?.environments ?? []);
   const ctx = $derived(session.trail?.ctx);
   const identity = $derived(boot.identity);
   const roleName = $derived(identity?.arn.split('/').slice(-2, -1)[0] ?? identity?.arn ?? '');
+
+  let signOutError = $state('');
+
+  async function signOut() {
+    signOutError = '';
+    try {
+      await post('/api/auth/logout', {});
+    } catch (err) {
+      signOutError = err instanceof Error ? err.message : String(err);
+      return;
+    }
+    await session.reconnect();
+  }
 
   function setEnv(name: string) {
     // Apps differ per Environment: keep the ones that also exist in the new one.
@@ -38,9 +52,13 @@
     <span class="identity" title={identity.arn}>
       <span class="dot ok"></span>{roleName} · {identity.account} · {identity.region}
     </span>
+    {#if boot.canSignIn}
+      <button class="ghost" title="Sign out of AWS SSO and remove the session from your keychain" onclick={signOut} data-testid="sso-signout">Sign out</button>
+    {/if}
   {:else}
     <span class="identity"><span class="dot bad"></span>not signed in</span>
   {/if}
+  {#if signOutError}<span class="identity" title={signOutError}><span class="dot bad"></span>sign-out failed</span>{/if}
   <button class="ghost" title="Expand every panel and restore default sizes" onclick={() => layout.reset()} data-testid="reset-layout">Reset layout</button>
   <button class="ghost" title="Reload team config and log groups" onclick={() => session.loadBootstrap(true)}>⟳ Config</button>
 </header>

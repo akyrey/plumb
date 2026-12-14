@@ -20,7 +20,7 @@ Vocabulary: see [GLOSSARY.md](../GLOSSARY.md). Decisions: see [docs/adr](adr/).
 │ internal/httpapi      JSON API + SSE, serves embedded UI   │
 │ web/                  SvelteKit (adapter-static), embedded │
 └────────────────────────────────────────────────────────────┘
-        │ AWS SDK v2 default chain (Leapp / --profile)
+        │ AWS SSO session (tokens in OS keychain, see D33)
         ▼
   CloudWatch Logs (DescribeLogGroups, StartQuery, GetQueryResults,
   StopQuery, StartLiveTail) + STS GetCallerIdentity
@@ -109,7 +109,7 @@ Every phase is built test-first (unit tests for the pure packages, integration t
 
 ### Phase 1: Config, identity, discovery
 - `internal/config`: load and validate the team YAML with precise error messages (file:line), reload when files change. `plumb validate` command.
-- `internal/awsx`: default chain plus `--profile`; `GetCallerIdentity`; turn expired or missing credentials into a typed error telling the user to refresh Leapp.
+- `internal/awsx`: AWS SSO sign-in with tokens in the OS keychain (D33); `GetCallerIdentity`; turn expired or missing credentials into a typed error telling the user to sign in again.
 - `internal/catalog`: `DescribeLogGroups` (paginated) → parse with the pattern → Apps × Environments; apply overrides.
 - UI: header with identity, Environment selector (red banner for production), multi-select for Apps.
 - **Done when** switching Environment lists the right Apps from real CloudWatch.
@@ -154,7 +154,7 @@ Every phase is built test-first (unit tests for the pure packages, integration t
 ### Phase 8: Release and team onboarding
 - goreleaser to GitHub Releases, plus `go install` instructions.
 - Team config repo seeded with the starter YAML above and 5–8 Saved Queries covering the common paths (errors by endpoint, slowest endpoints, Request timeline, Tenant activity, Integrator traffic, exceptions by class).
-- README: Leapp setup, IAM permissions, config repo workflow.
+- README: AWS SSO setup, IAM permissions, config repo workflow.
 
 ## Risks and open checks
 - **Exception path**: `context.exception.class` is assumed. Verify it against a real error in Phase 2.
@@ -183,7 +183,7 @@ Not yet verified against real AWS: no credentials were available while building 
 
 ### First run against AWS: checklist
 1. Set `region` in `plumb.yaml`.
-2. Start Leapp, then run `plumb serve --config examples/team-config`. The header should show your role and account, and both Environments with their Apps.
+2. Fill in the `sso` section, run `plumb serve --config examples/team-config` and sign in. The header should show your role and account, and both Environments with their Apps.
 3. Run **Server errors by endpoint** on staging and check that the columns are `method, route, errors`.
 4. Run **Exceptions by class** on a range with a known error. If it returns nothing, look at a real error entry and fix `exception_class` in `plumb.yaml` (open check).
 5. Click a request id in an **Access** entry. The filter should say *Request* and match entries from all three sources. This checks that the backtick-quoted `resp_headers.X-Request-Id.0` path works.

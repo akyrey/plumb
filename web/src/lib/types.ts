@@ -92,9 +92,22 @@ export interface Identity {
   region: string;
 }
 
+export type LoginState = 'idle' | 'pending' | 'signed_in' | 'failed';
+
+/** Progress of an AWS SSO sign-in started from the UI. */
+export interface LoginStatus {
+  state: LoginState;
+  userCode?: string;
+  verificationUrl?: string;
+  expiresAt?: string;
+  error?: string;
+}
+
 export interface Bootstrap {
   identity?: Identity;
   identityError?: ApiErrorBody;
+  /** True when plumb can sign in to AWS SSO (false in demo mode). */
+  canSignIn: boolean;
   config: ConfigSummary;
   configError?: string;
   catalog?: Catalog;
