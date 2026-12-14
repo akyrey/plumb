@@ -60,6 +60,9 @@ type Deps struct {
 	Now func() time.Time
 	// Token authenticates API calls; generated when empty.
 	Token string
+	// OpenURL opens a page in the system browser. Set only by the desktop
+	// app, whose webview ignores window.open; nil in the browser.
+	OpenURL func(url string) error
 }
 
 // state is everything derived from one loaded team config.
@@ -196,6 +199,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/trails/{id}", s.handleDeleteTrail)
 	api.HandleFunc("PUT /api/favourites/{id}", s.handleFavourite(true))
 	api.HandleFunc("DELETE /api/favourites/{id}", s.handleFavourite(false))
+	api.HandleFunc("POST /api/open-external", s.handleOpenExternal)
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.requireToken(api))
@@ -255,8 +259,11 @@ func (s *Server) uiHandler() http.Handler {
 	if err != nil {
 		slog.Error("embedded UI has no index.html", "err", err)
 	}
-	page := strings.Replace(string(index), "</head>",
-		fmt.Sprintf(`<meta name="plumb-token" content="%s"></head>`, s.deps.Token), 1)
+	head := fmt.Sprintf(`<meta name="plumb-token" content="%s">`, s.deps.Token)
+	if s.deps.OpenURL != nil {
+		head += desktopMeta
+	}
+	page := strings.Replace(string(index), "</head>", head+"</head>", 1)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path != "" && path != "index.html" {
