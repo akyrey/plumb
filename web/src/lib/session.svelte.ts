@@ -264,7 +264,7 @@ class Session {
     const t = this.trail!;
     const step = T.current(t);
     const range = t.ctx.range.kind === 'absolute' ? t.ctx.range : { kind: 'relative', ms: span(t.ctx.range) };
-    return JSON.stringify([t.ctx.env, t.ctx.apps, range, step.text, step.paramValues, step.sources, step.filters, step.mode, step.limit]);
+    return JSON.stringify([t.ctx.env, t.ctx.apps, range, step.text, step.params, step.paramValues, step.sources, step.filters, step.mode, step.limit]);
   }
 
   async #execute(force: boolean) {

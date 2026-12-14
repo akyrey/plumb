@@ -66,6 +66,7 @@ make build         # → bin/plumb (UI embedded)
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
+| Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
 | Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **Reset layout** restores everything. The layout is remembered per browser. |

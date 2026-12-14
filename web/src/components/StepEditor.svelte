@@ -4,7 +4,8 @@
   import { describeFilter, removeFilter, replaceCurrent, toInput } from '../lib/trail';
   import { formatCount } from '../lib/results';
   import { resolve } from '../lib/time';
-  import type { RunResponse } from '../lib/types';
+  import { kindOf, kindOptions, reconcileParams, upsertParam, valuesFor, withKind, type ParamKind } from '../lib/params';
+  import type { Param, RunResponse } from '../lib/types';
   import SaveQueryDialog from './SaveQueryDialog.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import { layout } from '../lib/layout.svelte';
@@ -16,6 +17,9 @@
 
   let text = $state('');
   let values = $state<Record<string, string>>({});
+  // Declarations chosen so far, including ones the text no longer uses, so a
+  // variable keeps its type while the user retypes it.
+  let declared = $state<Param[]>([]);
   let compiled = $state('');
   let showCompiled = $state(false);
   let saving = $state(false);
@@ -27,14 +31,27 @@
       lastStepId = step.id;
       text = step.text;
       values = { ...(step.paramValues ?? {}) };
+      declared = [...(step.params ?? [])];
       showCompiled = false;
     }
   });
 
-  const edited = $derived(text !== step.text || JSON.stringify(values) !== JSON.stringify(step.paramValues ?? {}));
+  // One input per {{placeholder}} in the text, guessed when not declared.
+  const params = $derived(reconcileParams(text, declared, cfg.canonicalFields));
+  const paramValues = $derived(valuesFor(params, values));
+
+  const edited = $derived(
+    text !== step.text ||
+      JSON.stringify(paramValues) !== JSON.stringify(valuesFor(params, step.paramValues ?? {})) ||
+      JSON.stringify(params) !== JSON.stringify(step.params ?? []),
+  );
 
   function run() {
-    session.update((t) => replaceCurrent(t, { text, paramValues: { ...values } }), { push: false, force: true });
+    session.update((t) => replaceCurrent(t, { text, params, paramValues }), { push: false, force: true });
+  }
+
+  function setKind(p: Param, kind: ParamKind) {
+    declared = upsertParam(declared, withKind(p, kind));
   }
 
   function onKey(e: KeyboardEvent) {
@@ -63,7 +80,7 @@
     const { start, end } = resolve(session.trail!.ctx.range);
     try {
       const res = await post<RunResponse>('/api/compile', {
-        input: { ...toInput(step), text, paramValues: values },
+        input: { ...toInput(step), text, params, paramValues },
         mode: step.mode,
         start,
         end,
@@ -141,20 +158,37 @@
     </div>
   {/if}
 
-  {#if step.params?.length}
-    <div class="row params">
-      {#each step.params as p (p.name)}
-        <label>
-          <span class="muted">{p.label ?? p.name}{p.required ? ' *' : ''}</span>
+  {#if params.length}
+    <div class="row params" data-testid="params">
+      {#each params as p (p.name)}
+        <div class="param" data-testid="param-{p.name}">
+          <span class="param-head">
+            <label class="muted" for="param-{p.name}">{p.label ?? p.name}{p.required ? ' *' : ''}</label>
+            <select
+              class="kind"
+              value={kindOf(p)}
+              onchange={(e) => setKind(p, e.currentTarget.value as ParamKind)}
+              aria-label="Type of {p.name}"
+              title="How this variable is filled in"
+            >
+              {#each kindOptions(p, cfg.canonicalFields) as o (o.kind)}<option value={o.kind}>{o.label}</option>{/each}
+            </select>
+          </span>
           {#if p.values?.length}
-            <select bind:value={values[p.name]}>
+            <select id="param-{p.name}" bind:value={values[p.name]}>
               <option value="">{p.default ? `default (${p.default})` : '—'}</option>
               {#each p.values as v (v)}<option value={v}>{v}</option>{/each}
             </select>
           {:else}
-            <input bind:value={values[p.name]} placeholder={p.default ?? (p.field ? cfg.canonicalFields[p.field]?.label : '')} onkeydown={onKey} />
+            <input
+              id="param-{p.name}"
+              bind:value={values[p.name]}
+              placeholder={p.default ?? (p.field ? cfg.canonicalFields[p.field]?.label : '')}
+              inputmode={p.type === 'int' ? 'numeric' : undefined}
+              onkeydown={onKey}
+            />
           {/if}
-        </label>
+        </div>
       {/each}
     </div>
   {/if}
@@ -196,7 +230,7 @@
 </section>
 
 {#if saving}
-  <SaveQueryDialog text={text} sources={step.sources} params={step.params ?? []} name={step.label} onclose={() => (saving = false)} />
+  <SaveQueryDialog text={text} sources={step.sources} {params} name={step.label} onclose={() => (saving = false)} />
 {/if}
 
 <style>
@@ -216,7 +250,10 @@
   .x { padding: 0 2px; font-size: 10px; }
   .rs { border-color: var(--src-usage); }
   .rs.warn { background: var(--warn-soft); border-color: var(--warn); }
-  .params label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+  .params { align-items: flex-start; }
+  .param { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+  .param-head { display: flex; align-items: center; gap: 4px; }
+  .kind { font-size: 11px; padding: 0 2px; }
   textarea { width: 100%; resize: vertical; line-height: 1.5; }
   .kbd { opacity: 0.7; font-size: 11px; margin-left: 4px; }
   .active { background: var(--accent-soft); border-color: var(--accent); }

@@ -100,6 +100,41 @@ test('saves the current query as a Saved Query', async ({ page }) => {
   await expect(page.getByTestId('saved-queries')).toContainText('E2E client errors');
 });
 
+test('fills variables typed into a query, guessing their type', async ({ page }) => {
+  await page.getByTestId('query-text').fill('filter {{tenant}} and status >= {{min_status}}\n| stats count(*) as n by route');
+
+  const tenant = page.getByTestId('param-tenant');
+  const minStatus = page.getByTestId('param-min_status');
+  await expect(tenant.getByLabel('Type of tenant')).toHaveValue('field:tenant');
+  await expect(minStatus.getByLabel('Type of min_status')).toHaveValue('int');
+
+  await tenant.getByRole('textbox').fill('7');
+  await minStatus.getByRole('textbox').fill('400');
+  await page.getByRole('button', { name: 'Show generated query' }).click();
+  const compiled = page.locator('.compiled pre');
+  await expect(compiled).toContainText('status >= 400');
+  await expect(compiled).not.toContainText('{{');
+
+  // Changing the type is remembered and used by the next compile.
+  await tenant.getByLabel('Type of tenant').selectOption('string');
+  await page.getByRole('button', { name: 'Hide generated query' }).click();
+  await page.getByRole('button', { name: 'Show generated query' }).click();
+  await expect(compiled).toContainText('filter "7" and status >= 400');
+
+  await tenant.getByLabel('Type of tenant').selectOption('field:tenant');
+  await page.getByTestId('run').click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+
+  // Saving keeps the declarations, so the Saved Query opens with its inputs.
+  await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Save as Saved Query' });
+  await dialog.getByLabel('Name', { exact: true }).fill('E2E tenant errors');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await page.getByTestId('saved-queries').getByRole('button', { name: 'E2E tenant errors' }).click();
+  await expect(page.getByTestId('param-tenant').getByLabel('Type of tenant')).toHaveValue('field:tenant');
+  await expect(page.getByTestId('param-min_status').getByLabel('Type of min_status')).toHaveValue('int');
+});
+
 test('collapses and resizes panels, and remembers the layout', async ({ page }) => {
   await openSaved(page, 'Application errors');
 
