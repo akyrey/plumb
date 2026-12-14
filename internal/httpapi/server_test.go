@@ -115,6 +115,11 @@ func copyExampleConfig(t *testing.T) string {
 
 func newHarness(t *testing.T, stsErr error) *harness {
 	t.Helper()
+	return newHarnessWith(t, stsErr, nil)
+}
+
+func newHarnessWith(t *testing.T, stsErr error, conn Connection) *harness {
+	t.Helper()
 	store, err := personal.Open(context.Background(), filepath.Join(t.TempDir(), "p.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +131,7 @@ func newHarness(t *testing.T, stsErr error) *harness {
 	auth := &fakeAuth{}
 	srv, err := New(Deps{
 		ConfigDir: dir, Logs: logs, STS: fakeSTS{err: stsErr}, Region: "eu-west-1",
-		Store: store, Tail: tail, Token: testToken, Auth: auth,
+		Store: store, Tail: tail, Token: testToken, Auth: auth, Connection: conn,
 		UI:  fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body>app</body></html>")}, "app.js": {Data: []byte("js")}},
 		Now: func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) },
 	})

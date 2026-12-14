@@ -104,3 +104,34 @@ func TestDefaultPath(t *testing.T) {
 		t.Errorf("DefaultPath = %q, %v", p, err)
 	}
 }
+
+func TestSettings(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	type conn struct {
+		URL  string `json:"url"`
+		Role string `json:"role"`
+	}
+	var got conn
+	if found, err := s.Setting(ctx, "aws", &got); err != nil || found {
+		t.Fatalf("missing setting: found=%v err=%v", found, err)
+	}
+	if err := s.SetSetting(ctx, "aws", conn{URL: "https://a", Role: "R1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSetting(ctx, "aws", conn{URL: "https://b", Role: "R2"}); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.Setting(ctx, "aws", &got); err != nil || !found || got != (conn{URL: "https://b", Role: "R2"}) {
+		t.Fatalf("after overwrite: %+v found=%v err=%v", got, found, err)
+	}
+	if err := s.DeleteSetting(ctx, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	if found, _ := s.Setting(ctx, "aws", &got); found {
+		t.Error("setting should be gone after delete")
+	}
+	if err := s.DeleteSetting(ctx, "aws"); err != nil {
+		t.Errorf("deleting a missing setting: %v", err)
+	}
+}

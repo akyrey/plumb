@@ -45,7 +45,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
 export const get = <T>(path: string, signal?: AbortSignal) => api<T>('GET', path, undefined, signal);
 export const post = <T>(path: string, body: unknown, signal?: AbortSignal) => api<T>('POST', path, body, signal);
 export const del = <T>(path: string) => api<T>('DELETE', path);
-export const put = <T>(path: string) => api<T>('PUT', path);
+export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body);
 
 export function tailURL(spec: unknown): string {
   const q = new URLSearchParams({ token: sessionToken(), spec: JSON.stringify(spec) });

@@ -15,20 +15,14 @@ import (
 	"github.com/akyrey/plumb/internal/keychain"
 )
 
-var errNoSSO = errors.New("plumb.yaml has no sso section: add sso.startUrl, sso.region, sso.accountId and sso.roleName (see examples/team-config), or use --demo")
+var errNoSSO = errors.New("no AWS settings: add an AWS session in the web UI (plumb serve, the ☁ menu in the header), or add an sso section to plumb.yaml (see examples/team-config)")
 
-// ssoSession returns the AWS SSO session described by the team config, with
-// its tokens kept in the OS keychain.
-func ssoSession(cfg *config.Config) (*awsx.Session, error) {
-	if cfg.SSO.IsEmpty() {
-		return nil, errNoSSO
-	}
-	return awsx.NewSession(cfg.SSO, keychain.System{Service: awsx.KeychainService}), nil
-}
-
-func sessionFromFlags(name string, args []string, noOpen *bool) (*awsx.Session, error) {
+// sessionFromFlags returns the AWS SSO session of the active named session
+// (picked in the UI), otherwise of the sso section of plumb.yaml.
+func sessionFromFlags(ctx context.Context, name string, args []string, noOpen *bool) (*awsx.Session, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	dir := fs.String("config", "", "team config directory (default $PLUMB_CONFIG or .)")
+	db := fs.String("db", "", "personal SQLite file (default ~/.config/plumb/plumb.db)")
 	if noOpen != nil {
 		fs.BoolVar(noOpen, "no-open", false, "print the sign-in URL without opening the browser")
 	}
@@ -39,18 +33,31 @@ func sessionFromFlags(name string, args []string, noOpen *bool) (*awsx.Session, 
 	if err != nil {
 		return nil, err
 	}
-	return ssoSession(cfg)
+	store, err := openStore(ctx, *db)
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	sessions, err := awsx.LoadSessions(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	active, ok := sessions.ActiveSession(awsx.TeamSettings(cfg, ""))
+	if !ok {
+		return nil, errNoSSO
+	}
+	return awsx.NewSession(active.Settings.SSO, keychain.System{Service: awsx.KeychainService}), nil
 }
 
 // login signs in to AWS SSO from the terminal.
 func login(args []string, stdout io.Writer) error {
 	var noOpen bool
-	session, err := sessionFromFlags("login", args, &noOpen)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	session, err := sessionFromFlags(ctx, "login", args, &noOpen)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	l, err := session.StartLogin(ctx)
 	if err != nil {
@@ -70,7 +77,7 @@ func login(args []string, stdout io.Writer) error {
 
 // logout ends the AWS SSO session and removes its tokens from the keychain.
 func logout(args []string, stdout io.Writer) error {
-	session, err := sessionFromFlags("logout", args, nil)
+	session, err := sessionFromFlags(context.Background(), "logout", args, nil)
 	if err != nil {
 		return err
 	}

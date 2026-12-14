@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -64,17 +65,41 @@ func validateSSO(s SSO, p *problems) {
 	if s.IsEmpty() {
 		return
 	}
+	checkSSO(s, "sso.", p)
+}
+
+// ValidateSSO checks a complete set of SSO settings, such as the personal
+// ones entered in the UI. Unlike the team config, every value is required.
+func ValidateSSO(s SSO) error {
+	var p problems
+	checkSSO(s, "", &p)
+	if len(p) > 0 {
+		return errors.New("invalid AWS settings:\n  - " + strings.Join(p, "\n  - "))
+	}
+	return nil
+}
+
+// ValidRegion reports whether s looks like an AWS region name.
+func ValidRegion(s string) bool {
+	return awsRegionRE.MatchString(s)
+}
+
+func checkSSO(s SSO, prefix string, p *problems) {
 	if u, err := url.Parse(s.StartURL); err != nil || u.Scheme != "https" || u.Host == "" {
-		p.add("sso.startUrl %q must be an https URL, e.g. https://my-org.awsapps.com/start", s.StartURL)
+		p.add("%sstartUrl %q must be an https URL, e.g. https://my-org.awsapps.com/start", prefix, s.StartURL)
 	}
 	if !awsRegionRE.MatchString(s.Region) {
-		p.add("sso.region %q must be an AWS region, e.g. eu-west-1", s.Region)
+		p.add("%sregion %q must be an AWS region, e.g. eu-west-1", prefix, s.Region)
 	}
 	if !accountIDRE.MatchString(s.AccountID) {
-		p.add("sso.accountId %q must be a 12-digit AWS account id (quote it in YAML)", s.AccountID)
+		hint := ""
+		if prefix != "" {
+			hint = " (quote it in YAML)"
+		}
+		p.add("%saccountId %q must be a 12-digit AWS account id%s", prefix, s.AccountID, hint)
 	}
 	if !roleNameRE.MatchString(s.RoleName) {
-		p.add("sso.roleName %q must be the name of a permission set, e.g. ReadOnly", s.RoleName)
+		p.add("%sroleName %q must be the name of a permission set, e.g. ReadOnly", prefix, s.RoleName)
 	}
 }
 

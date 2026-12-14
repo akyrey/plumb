@@ -51,6 +51,10 @@ type Deps struct {
 	Tail      livetail.Starter
 	// Auth handles AWS SSO sign-in; nil when there is nothing to sign in to.
 	Auth Auth
+	// Connection lets the UI change the AWS settings; nil in demo mode.
+	Connection Connection
+	// RegionFlag is --region, which takes precedence in the team settings.
+	RegionFlag string
 	// UI is the built frontend; nil serves a placeholder page.
 	UI  fs.FS
 	Now func() time.Time
@@ -70,6 +74,9 @@ type state struct {
 // Server is the HTTP API.
 type Server struct {
 	deps Deps
+
+	// sessionsMu serialises changes to the saved AWS sessions.
+	sessionsMu sync.Mutex
 
 	mu        sync.RWMutex
 	st        *state
@@ -169,6 +176,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/auth/login", s.handleLogin)
 	api.HandleFunc("GET /api/auth/login", s.handleLoginStatus)
 	api.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	api.HandleFunc("GET /api/aws/sessions", s.handleListSessions)
+	api.HandleFunc("POST /api/aws/sessions", s.handleCreateSession)
+	api.HandleFunc("PUT /api/aws/sessions/{id}", s.handleUpdateSession)
+	api.HandleFunc("DELETE /api/aws/sessions/{id}", s.handleDeleteSession)
+	api.HandleFunc("POST /api/aws/sessions/{id}/activate", s.handleActivateSession)
 	api.HandleFunc("POST /api/config/reload", s.handleReload)
 	api.HandleFunc("POST /api/compile", s.handleCompile)
 	api.HandleFunc("POST /api/runs", s.handleStartRun)

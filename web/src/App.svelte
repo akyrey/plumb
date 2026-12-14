@@ -12,6 +12,7 @@
   import Overlays from './components/Overlays.svelte';
   import SignIn from './components/SignIn.svelte';
   import Splitter from './components/Splitter.svelte';
+  import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import { layout } from './lib/layout.svelte';
 
   let sidebarEl: HTMLDivElement | undefined = $state();
@@ -25,6 +26,9 @@
   const boot = $derived(session.boot);
   const credentialsProblem = $derived(
     boot?.identityError?.code === 'credentials' || boot?.catalogError?.code === 'credentials',
+  );
+  const notConfigured = $derived(
+    boot?.identityError?.code === 'not_configured' || boot?.catalogError?.code === 'not_configured',
   );
 </script>
 
@@ -50,12 +54,22 @@
         <pre class="mono">{boot.configError}</pre>
       </div>
     {/if}
-    {#if boot.identityError || boot.catalogError}
+    {#if notConfigured}
+      <div class="warn-box banner" data-testid="aws-not-configured">
+        <strong>Add an AWS session:</strong> plumb needs your SSO start URL, account and role to read logs.
+        {#if boot.canConfigure}
+          <button class="primary" onclick={() => (session.awsSettingsOpen = true)}>Add AWS session</button>
+        {/if}
+      </div>
+    {:else if boot.identityError || boot.catalogError}
       <div class="err-box banner">
         <strong>{credentialsProblem ? 'AWS sign-in' : 'AWS error'}:</strong>
         {boot.identityError?.message ?? boot.catalogError?.message}
         <button onclick={() => session.reconnect()}>Retry</button>
         {#if credentialsProblem && boot.canSignIn}<SignIn />{/if}
+        {#if boot.canConfigure}
+          <button class="ghost" onclick={() => (session.awsSettingsOpen = true)}>Check AWS session</button>
+        {/if}
       </div>
     {/if}
     <div class="body">
@@ -92,6 +106,7 @@
   {/if}
   <ValueMenu />
   <Overlays />
+  {#if session.awsSettingsOpen}<AwsSessionsDialog />{/if}
 </div>
 
 <style>

@@ -11,14 +11,15 @@ import (
 
 // Error codes returned in the error envelope.
 const (
-	CodeBadRequest   = "bad_request"
-	CodeCredentials  = "credentials"
-	CodeConfirm      = "confirmation_required"
-	CodeConflict     = "conflict"
-	CodeNotFound     = "not_found"
-	CodeUpstream     = "upstream"
-	CodeUnauthorized = "unauthorized"
-	CodeConfig       = "config"
+	CodeBadRequest    = "bad_request"
+	CodeCredentials   = "credentials"
+	CodeConfirm       = "confirmation_required"
+	CodeConflict      = "conflict"
+	CodeNotFound      = "not_found"
+	CodeUpstream      = "upstream"
+	CodeUnauthorized  = "unauthorized"
+	CodeConfig        = "config"
+	CodeNotConfigured = "not_configured"
 )
 
 type errorBody struct {
@@ -53,6 +54,10 @@ func fail(w http.ResponseWriter, status int, code, msg string) {
 // failErr maps an error to a status: credential problems become 401, the
 // rest 502 (AWS) unless the caller already classified them.
 func failErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, awsx.ErrNotConfigured) {
+		fail(w, http.StatusConflict, CodeNotConfigured, err.Error())
+		return
+	}
 	if errors.Is(err, awsx.ErrCredentials) {
 		fail(w, http.StatusUnauthorized, CodeCredentials, err.Error())
 		return

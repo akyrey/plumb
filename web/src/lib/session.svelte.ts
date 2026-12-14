@@ -64,6 +64,8 @@ class Session {
   confirm = $state<{ text: string; answer: (yes: boolean) => void } | null>(null);
   toasts = $state<Toast[]>([]);
   tailOpen = $state(false);
+  /** True while the AWS settings dialog is open. */
+  awsSettingsOpen = $state(false);
   busy = $state('');
 
   #runToken = 0;

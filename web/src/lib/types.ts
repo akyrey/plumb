@@ -108,6 +108,10 @@ export interface Bootstrap {
   identityError?: ApiErrorBody;
   /** True when plumb can sign in to AWS SSO (false in demo mode). */
   canSignIn: boolean;
+  /** True when AWS sessions can be managed from the UI (false in demo mode). */
+  canConfigure: boolean;
+  /** The AWS session in use, if any. */
+  awsSession?: { id: string; alias: string };
   config: ConfigSummary;
   configError?: string;
   catalog?: Catalog;
@@ -188,4 +192,34 @@ export interface TailEvent {
 export interface TailTranslation {
   pattern: string;
   dropped: string[] | null;
+}
+
+/** Where plumb signs in through AWS SSO (mirrors config.SSO). */
+export interface SSOSettings {
+  startUrl: string;
+  region: string;
+  accountId: string;
+  roleName: string;
+}
+
+/** The AWS connection (mirrors awsx.Settings). */
+export interface AwsSettings {
+  sso: SSOSettings;
+  /** Region of the log groups; empty means the SSO region. */
+  region?: string;
+}
+
+/** A saved AWS connection under an alias (mirrors awsx.NamedSession). */
+export interface AwsSession {
+  id: string;
+  alias: string;
+  settings: AwsSettings;
+  /** The team session from plumb.yaml, which is edited there. */
+  readOnly?: boolean;
+}
+
+export interface AwsSessionsView {
+  sessions: AwsSession[];
+  /** Id of the session in use; empty when none is. */
+  active: string;
 }

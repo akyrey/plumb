@@ -22,6 +22,8 @@ type bootstrap struct {
 	Identity      *awsx.Identity   `json:"identity,omitempty"`
 	IdentityError *errorBody       `json:"identityError,omitempty"`
 	CanSignIn     bool             `json:"canSignIn"`
+	CanConfigure  bool             `json:"canConfigure"`
+	AWSSession    *sessionRef      `json:"awsSession,omitempty"`
 	Config        configSummary    `json:"config"`
 	ConfigError   string           `json:"configError,omitempty"`
 	Catalog       *catalog.Catalog `json:"catalog,omitempty"`
@@ -30,6 +32,9 @@ type bootstrap struct {
 }
 
 func errBody(err error) *errorBody {
+	if errors.Is(err, awsx.ErrNotConfigured) {
+		return &errorBody{Code: CodeNotConfigured, Message: err.Error()}
+	}
 	if errors.Is(err, awsx.ErrCredentials) {
 		return &errorBody{Code: CodeCredentials, Message: err.Error()}
 	}
@@ -46,8 +51,10 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Config = summarize(s.state().cfg)
 	out.CanSignIn = s.deps.Auth != nil
+	out.CanConfigure = s.canConfigure()
+	out.AWSSession = s.syncConnection(r.Context())
 
-	if id, err := awsx.WhoAmI(r.Context(), s.deps.STS, s.deps.Region); err != nil {
+	if id, err := awsx.WhoAmI(r.Context(), s.deps.STS, s.region()); err != nil {
 		out.IdentityError = errBody(err)
 	} else {
 		out.Identity = &id

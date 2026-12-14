@@ -4,6 +4,8 @@
 
 **Environment**: A deployment stage of the Apps, such as staging or production. All Environments live in the same AWS account and region and are told apart only by the names of their log groups.
 
+**AWS Session**: A named way of signing in to AWS: an alias plus SSO start URL, account, role and region. Each user keeps their own and picks the one plumb uses; the team's `plumb.yaml` can provide one more. _Avoid_: profile, connection (the code's `awsx.Connection` is the runtime switch, `awsx.Session` the SSO sign-in behind one AWS Session).
+
 **Log Group**: The CloudWatch container holding the logs of one App in one Environment. Users don't pick Log Groups directly: the tool works them out from the App and the Environment.
 
 **Log Entry**: One structured (JSON) record written by an App, such as a request, an error or a job event.

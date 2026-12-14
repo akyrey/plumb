@@ -2,6 +2,7 @@
   import { session } from '../lib/session.svelte';
   import { withContext } from '../lib/trail';
   import AppsPicker from './AppsPicker.svelte';
+  import AwsSessionPicker from './AwsSessionPicker.svelte';
   import RangePicker from './RangePicker.svelte';
   import { layout } from '../lib/layout.svelte';
   import { post } from '../lib/api';
@@ -59,6 +60,7 @@
     <span class="identity"><span class="dot bad"></span>not signed in</span>
   {/if}
   {#if signOutError}<span class="identity" title={signOutError}><span class="dot bad"></span>sign-out failed</span>{/if}
+  {#if boot.canConfigure}<AwsSessionPicker />{/if}
   <button class="ghost" title="Expand every panel and restore default sizes" onclick={() => layout.reset()} data-testid="reset-layout">Reset layout</button>
   <button class="ghost" title="Reload team config and log groups" onclick={() => session.loadBootstrap(true)}>⟳ Config</button>
 </header>

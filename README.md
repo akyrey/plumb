@@ -41,6 +41,8 @@ make build         # → bin/plumb (UI embedded)
      roleName: ReadOnly                           # permission set to use
    ```
 
+   **Named sessions.** Like Leapp, you can keep several AWS connections and switch between them: the **☁** menu in the header shows the session in use and switches to another with one click; its **Manage sessions…** entry opens *AWS sessions*. Each session has an alias, an SSO start URL, SSO region, account ID, role, and an optional logs region. **Use** switches plumb to a session at once, with no restart. The `sso` section of `plumb.yaml` appears as the read-only *Team (plumb.yaml)* session and is used until you pick another. Sessions are personal: they live in your local plumb database. If neither exists, `plumb serve` still starts and asks you to add one. `plumb login`/`logout` act on the session in use.
+
    Click **Sign in with AWS SSO** in the UI (or run `plumb login` beforehand), approve the request in the browser page that opens and check the code matches. plumb keeps the SSO tokens in your **OS keychain** (service `plumb`; macOS Keychain or the Linux Secret Service) and refreshes them on its own. Role credentials are only ever held in memory. plumb **never reads `~/.aws`** (config, credentials or the SSO cache) and ignores AWS credentials in environment variables. **Sign out** in the header (or `plumb logout`) ends the session and removes the tokens from the keychain.
 
    The permission set needs:
@@ -68,6 +70,7 @@ make build         # → bin/plumb (UI embedded)
 
 | You want to… | Do this |
 |---|---|
+| Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |

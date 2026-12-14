@@ -22,6 +22,7 @@ import (
 	"github.com/akyrey/plumb/internal/config"
 	"github.com/akyrey/plumb/internal/demo"
 	"github.com/akyrey/plumb/internal/httpapi"
+	"github.com/akyrey/plumb/internal/keychain"
 	"github.com/akyrey/plumb/internal/livetail"
 	"github.com/akyrey/plumb/internal/personal"
 	"github.com/akyrey/plumb/web"
@@ -76,17 +77,19 @@ func usage(w io.Writer) {
 
 Usage:
   plumb serve    [--config DIR] [--region R] [--port N] [--no-open] [--db FILE] [--demo]
-  plumb login    [--config DIR] [--no-open]
-  plumb logout   [--config DIR]
+  plumb login    [--config DIR] [--db FILE] [--no-open]
+  plumb logout   [--config DIR] [--db FILE]
   plumb validate [--config DIR]
   plumb version
 
 --config defaults to $PLUMB_CONFIG, then the current directory. It must
 contain plumb.yaml (see examples/team-config).
 
-plumb signs in through AWS IAM Identity Center (SSO) using the sso section of
-plumb.yaml, and keeps its tokens in the OS keychain. It never reads ~/.aws.
-You can sign in from the web UI, or with "plumb login" beforehand.
+plumb signs in through AWS IAM Identity Center (SSO) and keeps its tokens in
+the OS keychain. It never reads ~/.aws. The SSO settings come from the AWS
+settings dialog of the web UI when you saved some there, otherwise from the
+sso section of plumb.yaml. You can sign in from the web UI, or with
+"plumb login" beforehand.
 `)
 }
 
@@ -146,15 +149,15 @@ func serve(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	deps, err := backend(f, cfg)
-	if err != nil {
-		return err
-	}
 	store, err := openStore(ctx, f.db)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
+	deps, err := backend(ctx, f, cfg, store)
+	if err != nil {
+		return err
+	}
 
 	deps.ConfigDir = dir
 	deps.Store = store
@@ -168,37 +171,31 @@ func serve(args []string, stdout io.Writer) error {
 }
 
 // backend returns the AWS-facing dependencies: real clients signed in
-// through AWS SSO, or the in-memory demo backend with --demo.
-func backend(f serveFlags, cfg *config.Config) (httpapi.Deps, error) {
+// through AWS SSO, or the in-memory demo backend with --demo. Without any
+// AWS settings plumb still starts, and the UI asks for them.
+func backend(ctx context.Context, f serveFlags, cfg *config.Config, store *personal.Store) (httpapi.Deps, error) {
 	if f.demo {
 		b := demo.NewBackend(time.Now(), demoDays)
 		return httpapi.Deps{Logs: b, STS: b, Region: "demo", Tail: b}, nil
 	}
-	session, err := ssoSession(cfg)
+	conn := awsx.NewConnection(keychain.System{Service: awsx.KeychainService})
+	sessions, err := awsx.LoadSessions(ctx, store)
 	if err != nil {
 		return httpapi.Deps{}, err
 	}
-	region := firstNonEmpty(f.region, cfg.Region, cfg.SSO.Region)
-	clients, err := awsx.New(awsx.Options{Region: region, Credentials: session.Credentials()})
-	if err != nil {
-		return httpapi.Deps{}, err
-	}
-	return httpapi.Deps{
-		Logs:   clients.Logs,
-		STS:    clients.STS,
-		Region: clients.Region,
-		Tail:   livetail.SDKStarter{API: clients.Logs},
-		Auth:   session,
-	}, nil
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
+	if active, ok := sessions.ActiveSession(awsx.TeamSettings(cfg, f.region)); ok {
+		if err := conn.Configure(active.Settings); err != nil {
+			return httpapi.Deps{}, fmt.Errorf("AWS session %q: %w", active.Alias, err)
 		}
 	}
-	return ""
+	return httpapi.Deps{
+		Logs:       conn,
+		STS:        conn,
+		Tail:       livetail.SDKStarter{API: conn},
+		Auth:       conn,
+		Connection: conn,
+		RegionFlag: f.region,
+	}, nil
 }
 
 func openStore(ctx context.Context, path string) (*personal.Store, error) {

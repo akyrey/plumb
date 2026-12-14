@@ -44,13 +44,13 @@ type Config struct {
 // role to use. Tokens live in the OS keychain, never in ~/.aws.
 type SSO struct {
 	// StartURL is the AWS access portal URL, e.g. https://my-org.awsapps.com/start.
-	StartURL string `yaml:"startUrl"`
+	StartURL string `yaml:"startUrl" json:"startUrl"`
 	// Region is the region of the Identity Center instance.
-	Region string `yaml:"region"`
+	Region string `yaml:"region" json:"region"`
 	// AccountID is the AWS account that holds the log groups.
-	AccountID string `yaml:"accountId"`
+	AccountID string `yaml:"accountId" json:"accountId"`
 	// RoleName is the permission set (role) to assume in AccountID.
-	RoleName string `yaml:"roleName"`
+	RoleName string `yaml:"roleName" json:"roleName"`
 }
 
 // IsEmpty reports whether no SSO setting is given.
