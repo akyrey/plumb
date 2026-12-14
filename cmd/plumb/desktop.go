@@ -69,6 +69,8 @@ type desktopShell struct {
 	window     *application.WebviewWindow
 	pending    string // Trail fragment of a link that arrived before the window
 	closeStore func()
+	// bounds is the window frame to remember at exit; nil until known.
+	bounds *windowBounds
 }
 
 func desktop(args []string) error {
@@ -96,7 +98,10 @@ func desktop(args []string) error {
 		Description: "Drill into CloudWatch Logs Insights",
 		Logger:      logger,
 		Icon:        appIcon,
-		Assets:      application.AssetOptions{Handler: http.HandlerFunc(s.serveHTTP)},
+		// Quitting (Cmd+Q, last window closed) may end the process inside
+		// Wails, so cleanup runs here rather than after Run returns.
+		OnShutdown: s.shutdown,
+		Assets:     application.AssetOptions{Handler: http.HandlerFunc(s.serveHTTP)},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -163,7 +168,7 @@ func (s *desktopShell) start() {
 		s.quitWith(err)
 		return
 	}
-	s.openWindow()
+	s.openWindow(prefs.Window)
 }
 
 // load builds a server for the team config in dir and swaps it in,
@@ -188,7 +193,11 @@ func (s *desktopShell) load(dir string, remember bool) error {
 	if !remember {
 		return nil
 	}
-	if err := saveDesktopPrefs(s.prefsPath, desktopPrefs{ConfigDir: dir}); err != nil {
+	remembered := func(p desktopPrefs) desktopPrefs {
+		p.ConfigDir = dir
+		return p
+	}
+	if err := updateDesktopPrefs(s.prefsPath, remembered); err != nil {
 		slog.Warn("could not remember the team config folder", "err", err)
 	}
 	return nil
@@ -236,22 +245,27 @@ func (s *desktopShell) changeConfigDir() {
 	}
 }
 
-func (s *desktopShell) openWindow() {
+// openWindow opens the main window, where it was last time (saved).
+func (s *desktopShell) openWindow(saved *windowBounds) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	url := "/"
 	if s.pending != "" {
 		url += "#" + s.pending
 		s.pending = ""
 	}
-	s.window = s.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     desktopName,
-		Width:     windowWidth,
-		Height:    windowHeight,
-		MinWidth:  windowMinWidth,
-		MinHeight: windowMinHeigh,
-		URL:       url,
-	})
+	s.mu.Unlock()
+
+	// Screens are queried outside the lock: it dispatches to the main thread.
+	opts, place := s.windowOptions(url, saved)
+	w := s.app.Window.NewWithOptions(opts)
+	s.trackBounds(w)
+	if place != nil {
+		s.placeWhenReady(w, *place)
+	}
+
+	s.mu.Lock()
+	s.window = w
+	s.mu.Unlock()
 }
 
 func (s *desktopShell) queueLink(link string) {
@@ -332,6 +346,7 @@ func (s *desktopShell) quitWith(err error) {
 }
 
 func (s *desktopShell) shutdown() {
+	s.saveBounds()
 	s.mu.Lock()
 	closeStore := s.closeStore
 	s.closeStore = nil
