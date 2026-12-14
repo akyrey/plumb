@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -16,7 +17,8 @@ import (
 const desktopPrefsFile = "desktop.json"
 
 type desktopPrefs struct {
-	ConfigDir string `json:"configDir,omitempty"`
+	ConfigDir string        `json:"configDir,omitempty"`
+	Window    *windowBounds `json:"window,omitempty"`
 }
 
 func desktopPrefsPath() (string, error) {
@@ -69,4 +71,15 @@ func desktopConfigDir(flagValue string, prefs desktopPrefs) string {
 		return env
 	}
 	return prefs.ConfigDir
+}
+
+// updateDesktopPrefs rewrites the prefs file with change applied, keeping
+// whatever else it holds. A corrupt file is replaced.
+func updateDesktopPrefs(path string, change func(desktopPrefs) desktopPrefs) error {
+	current, err := loadDesktopPrefs(path)
+	if err != nil {
+		slog.Warn("replacing unreadable desktop prefs", "err", err)
+		current = desktopPrefs{}
+	}
+	return saveDesktopPrefs(path, change(current))
 }
