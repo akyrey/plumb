@@ -36,11 +36,15 @@ func deepLinkFragment(raw string) (string, error) {
 // findDeepLink picks a plumb:// link out of process arguments, which is how
 // Windows, Linux and the macOS second-instance relay deliver it.
 func findDeepLink(args []string) (string, bool) {
-	prefix := urlScheme + "://"
 	for _, a := range args {
-		if len(a) >= len(prefix) && strings.EqualFold(a[:len(prefix)], prefix) {
+		if isDeepLinkArg(a) {
 			return a, true
 		}
 	}
 	return "", false
+}
+
+func isDeepLinkArg(a string) bool {
+	prefix := urlScheme + "://"
+	return len(a) >= len(prefix) && strings.EqualFold(a[:len(prefix)], prefix)
 }

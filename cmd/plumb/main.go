@@ -47,6 +47,11 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
+	if desktopBuild && (len(args) == 0 || isDeepLinkArg(args[0])) {
+		// Launched from Finder / the Dock, or by a plumb:// link on
+		// Windows and Linux: there is no terminal to read.
+		return desktop(nil)
+	}
 	if len(args) == 0 {
 		usage(stderr)
 		return errors.New("missing command")
@@ -54,6 +59,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	switch args[0] {
 	case "serve":
 		return serve(args[1:], stdout)
+	case "desktop":
+		return desktop(args[1:])
 	case "validate":
 		return validate(args[1:], stdout)
 	case "login":
@@ -144,30 +151,48 @@ func serve(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	dir := configDir(f.config)
-	cfg, err := config.Load(dir)
+	srv, closeStore, err := newServer(ctx, f, configDir(f.config), nil)
 	if err != nil {
 		return err
+	}
+	defer closeStore()
+	return listen(ctx, srv, f, stdout)
+}
+
+// newServer loads the team config in dir, opens the personal store and
+// builds the API server. openURL is set only by the desktop app. The
+// returned func closes the store.
+func newServer(ctx context.Context, f serveFlags, dir string, openURL func(string) error) (*httpapi.Server, func(), error) {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return nil, nil, err
 	}
 	store, err := openStore(ctx, f.db)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	defer store.Close()
+	closeStore := func() {
+		if err := store.Close(); err != nil {
+			slog.Warn("close personal store", "err", err)
+		}
+	}
 	deps, err := backend(ctx, f, cfg, store)
 	if err != nil {
-		return err
+		closeStore()
+		return nil, nil, err
 	}
 
 	deps.ConfigDir = dir
 	deps.Store = store
 	deps.UI = web.UI()
 	deps.Token = os.Getenv(devTokenEnvVar)
+	deps.OpenURL = openURL
 	srv, err := httpapi.New(deps)
 	if err != nil {
-		return err
+		closeStore()
+		return nil, nil, err
 	}
-	return listen(ctx, srv, f, stdout)
+	return srv, closeStore, nil
 }
 
 // backend returns the AWS-facing dependencies: real clients signed in
