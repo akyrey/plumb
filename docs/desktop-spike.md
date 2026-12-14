@@ -26,6 +26,12 @@ through a `plumb://` scheme. No tray icon.
   arrives through single-instance / `ApplicationLaunchedWithUrl` and is
   applied with `location.hash = …` (the UI follows popstate).
 - Closing the last window quits. Logs: `~/Library/Logs/plumb.log`.
+- Window size, position and maximised state are remembered in `desktop.json`
+  (written on quit). A frame that is no longer mostly on a screen opens
+  centred; one that no longer fits is shrunk into the screen's work area.
+  The window starts hidden and is placed with `SetBounds` once the page is
+  ready: Wails' initial X/Y options are in pixels on Retina screens and size
+  the content area, not the frame.
 - Icon: source `packaging/icon/plumb.svg`. `make icon` re-renders the
   committed `packaging/macos/plumb.icns` (bundle) and `cmd/plumb/appicon.png`
   (window/Dock icon when run outside the bundle); needs macOS + ImageMagick.
@@ -52,14 +58,31 @@ Gotchas found:
 - Build needs `MACOSX_DEPLOYMENT_TARGET`/`-mmacosx-version-min` (13.0) or the
   linker warns.
 
+## Releases
+
+On a `v*` tag, CI (`.github/workflows/ci.yml`):
+
+1. `release` (ubuntu): goreleaser publishes the CLI tarballs, as before.
+2. `release-app` (macOS): `make desktop-zip DESKTOP_ARCHS="arm64 amd64"`
+   builds a universal `plumb.app`, uploads `plumb_<version>_macos.zip` to the
+   release, then renders `packaging/homebrew/plumb.rb.tmpl` into
+   `Casks/plumb.rb` in `akyrey/homebrew-tap` and pushes it. Needs the
+   `HOMEBREW_TAP_GITHUB_TOKEN` secret. Pre-release tags skip the cask.
+
+`brew install --cask akyrey/tap/plumb` installs the app and links the `plumb`
+CLI (the app binary). The cask strips the quarantine flag because the app is
+only ad-hoc signed; notarizing would make that unnecessary.
+
+Every push also builds the universal app on macOS (`desktop` job).
+
 ## Not done yet
 
 1. Manual pass through the UI: SSO sign-in in the real app, folder picker on
-   first launch, Change Team Config Folder, Cmd+C/V in the query editor.
-2. About panel, window size/position memory.
-3. Signing and notarization (Developer ID), `.dmg`, goreleaser/CI on a macOS
-   runner. Then Windows (WebView2) and Linux (webkit2gtk) builds.
-4. Links pasted in Slack may not be clickable (custom scheme). Consider an
+   first launch, Change Team Config Folder, Cmd+C/V in the query editor,
+   moving/maximising the window across monitors.
+2. Developer ID signing and notarization (then drop the cask's quarantine
+   postflight). Windows (WebView2) and Linux (webkit2gtk) builds.
+3. Links pasted in Slack may not be clickable (custom scheme). Consider an
    https redirect page if that matters.
-5. Decide whether the desktop app replaces `plumb serve` or ships alongside;
+4. Decide whether the desktop app replaces `plumb serve` or ships alongside;
    update README, DECISIONS (new D-entry) and PLAN.

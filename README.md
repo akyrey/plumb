@@ -19,7 +19,13 @@ make demo          # builds bin/plumb and opens http://localhost:7878 with synth
 
 ## Install
 
-Download the archive for your OS/arch from GitHub Releases, then put `plumb` on your `PATH`.
+**macOS app** (native window, includes the `plumb` CLI):
+
+```sh
+brew install --cask akyrey/tap/plumb
+```
+
+**CLI only / Linux:** download the archive for your OS/arch from GitHub Releases, then put `plumb` on your `PATH`.
 
 Building from source needs Go 1.27+ and Node 24+:
 
