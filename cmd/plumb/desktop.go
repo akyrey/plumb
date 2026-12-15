@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -44,6 +45,15 @@ const (
 
 // wailsRuntime serves only wailsRuntimePath (the bundled runtime script).
 var wailsRuntime = application.BundledAssetFileServer(emptyFS{})
+
+// startingPage is shown while the team config folder is being chosen.
+const startingPage = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>plumb</title>` + wailsRuntimeTag + `
+<style>
+body{margin:0;height:100vh;display:grid;place-items:center;font:14px -apple-system,system-ui,sans-serif;color:#666}
+@media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#999}}
+</style></head>
+<body><p>Choose your team config folder to start.</p></body></html>`
 
 type emptyFS struct{}
 
@@ -143,6 +153,13 @@ func (s *desktopShell) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := s.handler.Load()
+	if h == nil && r.URL.Path == "/" {
+		// The window opens before the team config is chosen, because the
+		// folder panel is a sheet on it.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(startingPage))
+		return
+	}
 	if h == nil {
 		http.Error(w, "plumb is starting", http.StatusServiceUnavailable)
 		return
@@ -156,19 +173,33 @@ func (s *desktopShell) start() {
 	if err != nil {
 		slog.Warn("ignoring desktop prefs", "err", err)
 	}
-	dir := desktopConfigDir(s.flags.config, prefs)
-	chosen := dir == ""
-	if chosen {
-		if dir, err = s.chooseConfigDir(); err != nil {
+	if dir := desktopConfigDir(s.flags.config, prefs); dir != "" {
+		slog.Info("loading team config", "dir", dir)
+		if err := s.load(dir, false); err != nil {
 			s.quitWith(err)
 			return
 		}
+		s.openWindow(s.takeStartURL(), prefs.Window)
+		return
 	}
-	if err := s.load(dir, chosen); err != nil {
+
+	// No folder yet. The panel must be a sheet on a window: on macOS a
+	// panel with no parent window never reports the folder chosen (Wails
+	// 3.1.0), so the window opens first, on the startingPage.
+	w, ready := s.openWindow("/", prefs.Window)
+	waitForPage(w, ready)
+	slog.Info("asking for the team config folder")
+	dir, err := s.chooseConfigDir(w)
+	if err != nil {
 		s.quitWith(err)
 		return
 	}
-	s.openWindow(prefs.Window)
+	slog.Info("loading team config", "dir", dir)
+	if err := s.load(dir, true); err != nil {
+		s.quitWith(err)
+		return
+	}
+	w.SetURL(s.takeStartURL())
 }
 
 // load builds a server for the team config in dir and swaps it in,
@@ -203,8 +234,13 @@ func (s *desktopShell) load(dir string, remember bool) error {
 	return nil
 }
 
-func (s *desktopShell) chooseConfigDir() (string, error) {
-	dir, err := s.app.Dialog.OpenFile().
+// chooseConfigDir asks for the team config folder in a sheet on parent.
+func (s *desktopShell) chooseConfigDir(parent *application.WebviewWindow) (string, error) {
+	d := s.app.Dialog.OpenFile()
+	if parent != nil {
+		d = d.AttachToWindow(parent)
+	}
+	dir, err := d.
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		SetTitle("Choose your team config folder").
@@ -226,7 +262,10 @@ func (s *desktopShell) chooseConfigDir() (string, error) {
 
 // changeConfigDir lets the user switch team config without restarting.
 func (s *desktopShell) changeConfigDir() {
-	dir, err := s.chooseConfigDir()
+	s.mu.Lock()
+	parent := s.window
+	s.mu.Unlock()
+	dir, err := s.chooseConfigDir(parent)
 	if errors.Is(err, errNoConfigChosen) {
 		return
 	}
@@ -245,19 +284,30 @@ func (s *desktopShell) changeConfigDir() {
 	}
 }
 
-// openWindow opens the main window, where it was last time (saved).
-func (s *desktopShell) openWindow(saved *windowBounds) {
+// takeStartURL returns the page to open: the Trail of a link that arrived
+// before the team config was loaded, if any, else the start page.
+func (s *desktopShell) takeStartURL() string {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	url := "/"
 	if s.pending != "" {
 		url += "#" + s.pending
 		s.pending = ""
 	}
-	s.mu.Unlock()
+	return url
+}
 
+// openWindow opens the main window at url, where it was last time (saved).
+// ready is closed once the page has loaded.
+func (s *desktopShell) openWindow(url string, saved *windowBounds) (*application.WebviewWindow, <-chan struct{}) {
 	// Screens are queried outside the lock: it dispatches to the main thread.
 	opts, place := s.windowOptions(url, saved)
 	w := s.app.Window.NewWithOptions(opts)
+	ready := make(chan struct{})
+	var once sync.Once
+	w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		once.Do(func() { close(ready) })
+	})
 	s.trackBounds(w)
 	if place != nil {
 		s.placeWhenReady(w, *place)
@@ -266,6 +316,18 @@ func (s *desktopShell) openWindow(saved *windowBounds) {
 	s.mu.Lock()
 	s.window = w
 	s.mu.Unlock()
+	return w, ready
+}
+
+// waitForPage waits until w's page has loaded (or showDelay has passed)
+// and makes sure w is visible, so a sheet can be attached to it.
+func waitForPage(w *application.WebviewWindow, ready <-chan struct{}) {
+	select {
+	case <-ready:
+	case <-time.After(showDelay):
+		slog.Warn("window page did not report ready")
+	}
+	w.Show()
 }
 
 func (s *desktopShell) queueLink(link string) {
@@ -291,7 +353,7 @@ func (s *desktopShell) openLink(link string) {
 	}
 	s.mu.Lock()
 	w := s.window
-	if w == nil {
+	if w == nil || s.handler.Load() == nil {
 		if frag != "" {
 			s.pending = frag
 		}
