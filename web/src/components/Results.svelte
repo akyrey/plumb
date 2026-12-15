@@ -1,33 +1,15 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
-  import {
-    aggregateColumns,
-    cellValue,
-    columnLayout,
-    download,
-    gridTemplate,
-    entryColumns,
-    formatBytes,
-    formatCount,
-    isEntries,
-    prepare,
-    SOURCE,
-    TIMESTAMP,
-    toCSV,
-    toJSON,
-    type DisplayRow,
-  } from '../lib/results';
+  import { aggregateColumns, download, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
   import { groupByColumns, isBinColumn } from '../lib/insightsText';
   import { parseInsightsTime } from '../lib/time';
   import Chart from './Chart.svelte';
-  import JsonTree from './JsonTree.svelte';
+  import DataTable from './DataTable.svelte';
+  import EntryDetail from './EntryDetail.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
   import { layout } from '../lib/layout.svelte';
-
-  const ROW_HEIGHT = 26;
-  const OVERSCAN = 10;
 
   const run = $derived(session.run);
   const step = $derived(session.step!);
@@ -50,34 +32,7 @@
     };
   });
 
-  let scroller: HTMLDivElement | undefined = $state();
-  let detailEl: HTMLElement | undefined = $state();
-  // Data rows are absolutely positioned (virtualised), so they cannot size their
-  // grid from content without drifting from the header: they copy its width.
-  let headWidth = $state(0);
-  let scrollTop = $state(0);
-  let viewport = $state(500);
-  const first = $derived(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
-  const visible = $derived(rows.slice(first, first + Math.ceil(viewport / ROW_HEIGHT) + OVERSCAN * 2));
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
-
-  $effect(() => {
-    void run.rows;
-    if (scroller && run.phase === 'starting') scroller.scrollTop = 0;
-  });
-
-  const colLayout = $derived(columnLayout(rows, columns));
-  const template = $derived(gridTemplate(colLayout));
-
-  function openMenu(e: MouseEvent, row: DisplayRow, col: string) {
-    e.stopPropagation();
-    const value = cellValue(row, col);
-    if (col === TIMESTAMP || col === SOURCE) {
-      session.selected = row.index;
-      return;
-    }
-    session.menu = { x: e.clientX, y: e.clientY, path: col, value, source: row.source || undefined, row: entries ? undefined : row.raw };
-  }
 
   function exportAs(kind: 'csv' | 'json') {
     const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
@@ -138,64 +93,23 @@
 
   {#if rows.length}
     <div class="table-wrap">
-      <div
-        class="table"
-        bind:this={scroller}
-        bind:clientHeight={viewport}
-        onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-        data-testid="results-table"
-      >
-        <div class="row head" style:grid-template-columns={template} bind:offsetWidth={headWidth}>
-          {#each columns as col, c (col)}
-            <div class="cell" title={col} class:group={groupCols.includes(col)} class:num={colLayout[c]?.numeric}>{col}</div>
-          {/each}
-        </div>
-        <div class="spacer-rows" style:height="{rows.length * ROW_HEIGHT}px">
-          {#each visible as row (row.index)}
-            <div
-              class="row"
-              class:selected={session.selected === row.index}
-              style:grid-template-columns={template}
-              style:top="{row.index * ROW_HEIGHT}px"
-              style:width={headWidth ? `${headWidth}px` : undefined}
-              onclick={() => (session.selected = row.index)}
-              onkeydown={(e) => e.key === 'Enter' && (session.selected = row.index)}
-              role="row"
-              tabindex="0"
-            >
-              {#each columns as col, c (col)}
-                {@const v = cellValue(row, col)}
-                <div class="cell" class:mono={col !== SOURCE} class:num={colLayout[c]?.numeric} title={v}>
-                  {#if col === SOURCE}
-                    <span class="src src-{row.source || 'other'}">{row.source || '—'}</span>
-                  {:else}
-                    <button class="val" onclick={(e) => openMenu(e, row, col)}><span>{v}</span></button>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      </div>
+      <DataTable
+        {rows}
+        {columns}
+        {entries}
+        {groupCols}
+        selected={session.selected}
+        onselect={(i) => (session.selected = i)}
+        resetKey={`${step.id}:${run.startedAt}`}
+      />
       {#if selectedRow}
-        <Splitter panel="detail" axis="x" invert label="Resize entry detail" measure={() => detailEl?.offsetWidth ?? 480} />
-        <aside class="detail" data-testid="detail" bind:this={detailEl} style:width="{layout.size('detail') ?? 480}px">
-          <div class="detail-head">
-            <strong>Entry #{selectedRow.index + 1}</strong>
-            {#if selectedRow.source}<span class="src src-{selectedRow.source}">{selectedRow.source}</span>{/if}
-            <span class="spacer"></span>
-            <button
-              class="ghost"
-              onclick={() => navigator.clipboard.writeText(JSON.stringify(selectedRow.entry ?? selectedRow.raw, null, 2)).then(() => session.notify('Entry copied as JSON'))}
-              >Copy JSON</button
-            >
-            <button class="ghost" aria-label="Close" onclick={() => (session.selected = null)}>✕</button>
-          </div>
-          {#if !entries}
-            <button class="primary drill" onclick={() => session.showEntries(selectedRow.raw)}>Show entries for this row →</button>
-          {/if}
-          <JsonTree value={selectedRow.entry ?? selectedRow.raw} source={selectedRow.source} row={entries ? undefined : selectedRow.raw} />
-        </aside>
+        <EntryDetail
+          row={selectedRow}
+          {entries}
+          title="Entry #{selectedRow.index + 1}"
+          onclose={() => (session.selected = null)}
+          onshowentries={(r) => session.showEntries(r.raw)}
+        />
       {/if}
     </div>
   {:else if run.phase === 'done'}
@@ -213,24 +127,5 @@
   .ts-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .ts { flex-shrink: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
   .table-wrap { display: flex; gap: 8px; flex: 1; min-height: 160px; }
-  .table { flex: 1; overflow: auto; position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
-  .row { display: grid; height: 26px; align-items: stretch; border-bottom: 1px solid var(--border); min-width: max-content; width: 100%; }
-  .spacer-rows { position: relative; }
-  .spacer-rows .row { position: absolute; left: 0; min-width: 0; }
-  .row:not(.head):hover { background: var(--panel-2); }
-  .row.selected { background: var(--accent-soft); }
-  .head { position: sticky; top: 0; z-index: 2; background: var(--panel-2); font-weight: 600; font-size: 12px; }
-  .head .group { color: var(--accent); }
-  .cell { padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; line-height: 25px; }
-  .cell.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .val { all: unset; cursor: pointer; display: inline-block; max-width: 100%; vertical-align: top; line-height: inherit; }
-  .val span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .val:hover { color: var(--accent); text-decoration: underline; }
-  .detail {
-    flex-shrink: 0; max-width: 75%; overflow: auto; background: var(--panel); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 8px 10px;
-  }
-  .detail-head { display: flex; gap: 8px; align-items: center; position: sticky; top: -8px; background: var(--panel); padding: 4px 0; }
-  .drill { margin: 6px 0; }
   .empty { padding: 24px; text-align: center; }
 </style>

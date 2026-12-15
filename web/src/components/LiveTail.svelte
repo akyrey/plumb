@@ -2,10 +2,10 @@
   import { onDestroy } from 'svelte';
   import { tailURL } from '../lib/api';
   import { session } from '../lib/session.svelte';
-  import { parseMessage } from '../lib/json';
-  import { formatTime } from '../lib/time';
+  import { entryColumns, tailRows } from '../lib/results';
   import type { TailEvent, TailTranslation, ApiErrorBody } from '../lib/types';
-  import JsonTree from './JsonTree.svelte';
+  import DataTable from './DataTable.svelte';
+  import EntryDetail from './EntryDetail.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import { layout } from '../lib/layout.svelte';
 
@@ -25,7 +25,8 @@
   let status = $state<'connecting' | 'live' | 'stopped'>('connecting');
   let sampled = $state(false);
   let hidden = $state<Record<string, boolean>>({});
-  let expanded = $state<number | null>(null);
+  /** Key of the selected event: indexes shift as new events arrive on top. */
+  let selectedKey = $state<number | null>(null);
   let source: EventSource | null = null;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
@@ -37,6 +38,10 @@
   });
   const specKey = $derived(JSON.stringify(spec));
   const visible = $derived(events.filter((e) => !hidden[e.source ?? 'other']));
+  const rows = $derived(tailRows(visible));
+  const columns = $derived(entryColumns(session.cfg, rows));
+  const selectedIndex = $derived(selectedKey === null ? -1 : visible.findIndex((e) => e.key === selectedKey));
+  const selectedRow = $derived(selectedIndex < 0 ? null : rows[selectedIndex]);
 
   function stop(reason = '') {
     source?.close();
@@ -50,6 +55,7 @@
     stop();
     events = [];
     pending = [];
+    selectedKey = null;
     error = '';
     meta = null;
     status = 'connecting';
@@ -112,7 +118,7 @@
       <button onclick={togglePause}>{paused ? 'Resume' : 'Pause'}</button>
       <button onclick={() => stop()}>Stop</button>
     {/if}
-    <button class="ghost" onclick={() => (events = [])}>Clear</button>
+    <button class="ghost" onclick={() => ((events = []), (selectedKey = null))}>Clear</button>
     <button class="ghost" aria-label="Close" onclick={() => (session.tailOpen = false)}>✕</button>
   </div>
   {#if !layout.collapsed('tail')}
@@ -123,24 +129,24 @@
     {/if}
   {/if}
   {#if error}<div class="err-box">{error}</div>{/if}
-  <ul class="events">
-    {#each visible as ev (ev.key)}
-      <li>
-        <button class="line mono" onclick={() => (expanded = expanded === ev.key ? null : ev.key)}>
-          <span class="muted">{formatTime(ev.timestamp)}</span>
-          <span class="src src-{ev.source ?? 'other'}">{ev.source ?? 'other'}</span>
-          <span class="msg">{ev.message}</span>
-        </button>
-        {#if expanded === ev.key}
-          <div class="expanded">
-            <JsonTree value={parseMessage(ev.message) ?? { message: ev.message }} source={ev.source} />
-          </div>
-        {/if}
-      </li>
-    {:else}
-      <li class="muted empty">{status === 'live' ? 'Waiting for new entries…' : ''}</li>
-    {/each}
-  </ul>
+  {#if rows.length}
+    <div class="table-wrap">
+      <DataTable
+        {rows}
+        {columns}
+        entries
+        selected={selectedRow ? selectedRow.index : null}
+        onselect={(i) => (selectedKey = visible[i]?.key ?? null)}
+        resetKey={specKey}
+        testid="tail-table"
+      />
+      {#if selectedRow}
+        <EntryDetail row={selectedRow} entries title="Live Tail entry" onclose={() => (selectedKey = null)} />
+      {/if}
+    </div>
+  {:else}
+    <div class="muted empty">{status === 'live' ? 'Waiting for new entries…' : ''}</div>
+  {/if}
   {/if}
 </section>
 
@@ -152,10 +158,6 @@
   .state-stopped { color: var(--muted); }
   .warn { color: var(--warn); font-weight: 600; }
   .pattern { font-size: 12px; }
-  .events { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
-  .line { all: unset; display: flex; gap: 8px; cursor: pointer; padding: 2px 0; width: 100%; border-bottom: 1px solid var(--border); }
-  .line:hover { background: var(--panel-2); }
-  .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-  .expanded { padding: 6px 12px; background: var(--panel-2); }
+  .table-wrap { display: flex; gap: 8px; flex: 1; min-height: 0; }
   .empty { padding: 12px; }
 </style>

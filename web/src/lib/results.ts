@@ -1,4 +1,4 @@
-import type { ConfigSummary, Row } from './types';
+import type { ConfigSummary, Row, TailEvent } from './types';
 import { lookup, parseMessage, stringify } from './json';
 
 export const MESSAGE = '@message';
@@ -16,6 +16,18 @@ export interface DisplayRow {
 
 export function prepare(rows: Row[]): DisplayRow[] {
   return rows.map((raw, index) => ({ index, raw, entry: parseMessage(raw[MESSAGE]), source: raw[SOURCE] ?? '' }));
+}
+
+/** Formats epoch ms the way Insights writes @timestamp: "2026-12-11 23:23:13.574" (UTC). */
+export function insightsTimestamp(ms: number): string {
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 23);
+}
+
+/** Live Tail events as result rows, so they show in the same table as query results. */
+export function tailRows(events: readonly TailEvent[]): DisplayRow[] {
+  return prepare(
+    events.map((e) => ({ [TIMESTAMP]: insightsTimestamp(e.timestamp), [SOURCE]: e.source ?? '', [MESSAGE]: e.message })),
+  );
 }
 
 /** Entry rows carry @message; aggregated (stats) rows do not. */

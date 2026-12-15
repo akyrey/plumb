@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groupByColumns, hasStats, splitPipeline, quotePath } from './insightsText';
 import { lookup, parseMessage, stringify } from './json';
 import { describeRange, formatSpan, parseBin, parseInsightsTime, resolve } from './time';
-import { aggregateColumns, cellValue, columnLayout, COLUMN_MAX_PX, COLUMN_MIN_PX, entryColumns, gridTemplate, formatBytes, isEntries, prepare, toCSV, toJSON } from './results';
+import { aggregateColumns, cellValue, columnLayout, COLUMN_MAX_PX, COLUMN_MIN_PX, entryColumns, gridTemplate, formatBytes, insightsTimestamp, isEntries, prepare, tailRows, toCSV, toJSON } from './results';
 import type { ConfigSummary } from './types';
 
 describe('insightsText', () => {
@@ -105,5 +105,24 @@ describe('column layout', () => {
     expect(gridTemplate([{ min: 80, grow: 1, numeric: false }, { min: 120, grow: 2.5, numeric: true }])).toBe(
       'minmax(80px, 1fr) minmax(120px, 2.5fr)',
     );
+  });
+});
+
+describe('tailRows', () => {
+  it('turns Live Tail events into entry rows with Insights-style timestamps', () => {
+    const ms = Date.UTC(2026, 11, 11, 23, 23, 13, 574);
+    const rows = tailRows([
+      { timestamp: ms, logGroup: '/p/orders', message: '{"status":500,"route":"/x"}', source: 'usage' },
+      { timestamp: ms, logGroup: '/p/orders', message: 'plain text' },
+    ]);
+    expect(insightsTimestamp(ms)).toBe('2026-12-11 23:23:13.574');
+    expect(rows[0].raw['@timestamp']).toBe('2026-12-11 23:23:13.574');
+    expect(rows[0].source).toBe('usage');
+    expect(rows[0].entry).toEqual({ status: 500, route: '/x' });
+    expect(cellValue(rows[0], 'route')).toBe('/x');
+    expect(rows[1].source).toBe('');
+    expect(rows[1].entry).toBeNull();
+    expect(rows.map((r) => r.index)).toEqual([0, 1]);
+    expect(isEntries(rows.map((r) => r.raw))).toBe(true);
   });
 });
