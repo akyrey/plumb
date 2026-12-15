@@ -4,6 +4,7 @@ import {
   addFilter,
   adHocStep,
   canonicalFor,
+  closeStep,
   current,
   decodeTrail,
   encodeTrail,
@@ -51,6 +52,52 @@ const errorsByEndpoint: SavedQuery = {
 };
 
 const ctx = { env: 'production', apps: [], range: { kind: 'relative' as const, ms: 3600000 } };
+
+describe('closeStep', () => {
+  const three = () => {
+    let t = newTrail(ctx, adHocStep());
+    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    return addFilter(t, cfg, { field: 'route', op: 'eq', values: ['a'] });
+  };
+
+  it('moves back to the previous step when the current one is closed', () => {
+    const t = three();
+    const closed = closeStep(t, 2)!;
+    expect(closed.steps).toHaveLength(2);
+    expect(closed.cursor).toBe(1);
+    expect(current(closed).id).toBe(t.steps[1].id);
+  });
+
+  it('keeps the cursor on the same step when an earlier one is closed', () => {
+    const t = three();
+    const closed = closeStep(t, 0)!;
+    expect(closed.cursor).toBe(1);
+    expect(current(closed).id).toBe(t.steps[2].id);
+  });
+
+  it('keeps the cursor when a step ahead of it is closed', () => {
+    const t = goTo(three(), 0);
+    const closed = closeStep(t, 2)!;
+    expect(closed.cursor).toBe(0);
+    expect(closed.steps.map((s) => s.id)).toEqual([t.steps[0].id, t.steps[1].id]);
+  });
+
+  it('stays on the first step when the first step is current and closed', () => {
+    const t = goTo(three(), 0);
+    const closed = closeStep(t, 0)!;
+    expect(closed.cursor).toBe(0);
+    expect(current(closed).id).toBe(t.steps[1].id);
+  });
+
+  it('returns null when closing the only step', () => {
+    expect(closeStep(newTrail(ctx, adHocStep()), 0)).toBeNull();
+  });
+
+  it('ignores an index out of range', () => {
+    const t = three();
+    expect(closeStep(t, 7)).toBe(t);
+  });
+});
 
 describe('trail navigation', () => {
   it('pushes steps after the cursor and drops the forward history', () => {

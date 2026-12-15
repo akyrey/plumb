@@ -161,6 +161,20 @@ class Session {
     this.setTrail(T.newTrail(this.trail.ctx, T.stepFromSaved(q, paramValues)), { push: true });
   }
 
+  /** Starts a fresh Trail with an empty ad-hoc query, keeping Environment, Apps and range. */
+  newQuery() {
+    if (!this.trail) return;
+    this.setTrail(T.newTrail(this.trail.ctx, T.adHocStep()), { push: true });
+  }
+
+  /** Closes a step of the Trail (the current one by default); closing the last one starts fresh. */
+  closeStep(index: number = this.trail?.cursor ?? 0) {
+    if (!this.trail) return;
+    const next = T.closeStep(this.trail, index);
+    if (next) this.setTrail(next, { push: true });
+    else this.newQuery();
+  }
+
   refresh() {
     this.#execute(true);
   }

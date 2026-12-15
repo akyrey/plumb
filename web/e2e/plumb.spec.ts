@@ -169,3 +169,25 @@ test('collapses and resizes panels, and remembers the layout', async ({ page }) 
   await expect(page.getByTestId('saved-queries')).toBeVisible();
   await expect(page.getByTestId('query-text')).toBeVisible();
 });
+
+test('starts a fresh query and closes steps of the Trail', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const crumbs = page.getByTestId('trail').getByTestId('crumb');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  await page.getByTestId('detail').getByRole('button', { name: /"WEB"|"TASK"/ }).first().click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(crumbs).toHaveCount(2);
+
+  // Middle-click closes a step and goes back to the previous one.
+  await crumbs.nth(1).click({ button: 'middle' });
+  await expect(crumbs).toHaveCount(1);
+  await expect(crumbs.first()).toHaveClass(/active/);
+  await expect(crumbs.first()).toHaveText('Application errors');
+
+  // New query starts over with an empty ad-hoc query.
+  await page.getByTestId('new-query').click();
+  await expect(crumbs).toHaveCount(1);
+  await expect(crumbs.first()).toHaveText('Ad-hoc query');
+  await expect(page.getByTestId('query-text')).toHaveValue('sort @timestamp desc');
+});

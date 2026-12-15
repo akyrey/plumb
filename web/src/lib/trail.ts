@@ -69,6 +69,20 @@ export function goTo(t: Trail, index: number): Trail {
   return { ...t, cursor: index };
 }
 
+/**
+ * Removes the step at index. Steps are self-contained, so the others stay
+ * valid. The cursor stays on the same step, or moves back one when the
+ * current step is the one removed. Null when it is the only step: the
+ * caller decides what an empty Trail means.
+ */
+export function closeStep(t: Trail, index: number): Trail | null {
+  if (index < 0 || index >= t.steps.length) return t;
+  if (t.steps.length === 1) return null;
+  const steps = t.steps.filter((_, i) => i !== index);
+  const cursor = index <= t.cursor ? Math.max(0, t.cursor - 1) : t.cursor;
+  return { ...t, steps, cursor };
+}
+
 export function withContext(t: Trail, patch: Partial<TrailContext>): Trail {
   return { ...t, ctx: { ...t.ctx, ...patch } };
 }

@@ -379,11 +379,19 @@ func (s *desktopShell) menu() *application.Menu {
 		m.AddRole(application.AppMenu)
 	}
 	file := m.AddSubmenu("File")
+	file.Add("New Query").SetAccelerator("CmdOrCtrl+N").OnClick(func(*application.Context) {
+		s.dispatch(newQueryEvent)
+	})
+	file.AddSeparator()
 	file.Add("Change Team Config Folder…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(func(*application.Context) {
 		go s.changeConfigDir()
 	})
 	file.AddSeparator()
-	file.Add("Close Window").SetAccelerator("CmdOrCtrl+W").OnClick(func(*application.Context) {
+	// Cmd+W closes the current Trail step, like closing a tab.
+	file.Add("Close Step").SetAccelerator("CmdOrCtrl+W").OnClick(func(*application.Context) {
+		s.dispatch(closeStepEvent)
+	})
+	file.Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+W").OnClick(func(*application.Context) {
 		if w := s.app.Window.Current(); w != nil {
 			w.Close()
 		}
@@ -393,6 +401,13 @@ func (s *desktopShell) menu() *application.Menu {
 	m.AddRole(application.ViewMenu)
 	m.AddRole(application.WindowMenu)
 	return m
+}
+
+// dispatch fires a window event in the current window's page.
+func (s *desktopShell) dispatch(event string) {
+	if w := s.app.Window.Current(); w != nil {
+		w.ExecJS(dispatchJS(event))
+	}
 }
 
 func (s *desktopShell) showError(title string, err error) {
