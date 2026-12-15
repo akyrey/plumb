@@ -78,6 +78,7 @@ make build         # → bin/plumb (UI embedded)
 |---|---|
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
+| Reload the team config | **⚙ → Reload config** re-reads plumb.yaml and the Saved Queries (after a `git pull`, say) and lists the log groups again. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
@@ -91,7 +92,7 @@ make build         # → bin/plumb (UI embedded)
 | Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
-| Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **Reset layout** restores everything. The layout is remembered per browser. |
+| Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **⚙ → Reset layout** restores everything. The layout is remembered per browser. |
 
 Shortcuts: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query; <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> closes the current step. In the desktop app, <kbd>⌘</kbd> + <kbd>N</kbd> starts a new query and <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> closes the window. In a browser, Chrome and Safari keep <kbd>⌘</kbd> + <kbd>W</kbd> for closing the tab, so middle-click the breadcrumb instead.
 

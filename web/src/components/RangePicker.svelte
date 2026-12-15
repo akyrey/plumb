@@ -1,6 +1,7 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
   import { withContext } from '../lib/trail';
+  import Icon from './Icon.svelte';
   import { PRESETS, describeRange, fromLocalInput, resolve, toLocalInput, type TimeRange } from '../lib/time';
 
   let open = $state(false);
@@ -41,7 +42,9 @@
     {/each}
   </div>
   <button onclick={openCustom} title="Custom range" data-testid="range-button">{describeRange(range)} ▾</button>
-  <button class="ghost" title="Re-run (resolves relative ranges to now)" onclick={() => session.refresh()}>⟳</button>
+  <button class="ghost icon-btn" title="Re-run (resolves relative ranges to now)" aria-label="Re-run" onclick={() => session.refresh()} data-testid="rerun"
+    ><Icon name="refresh" /></button
+  >
   {#if open}
     <div class="pop">
       <label>From <input type="datetime-local" bind:value={from} /></label>
@@ -54,6 +57,7 @@
 <style>
   .range { display: flex; align-items: center; gap: 6px; position: relative; }
   .presets { display: flex; }
+  .icon-btn { display: inline-flex; align-items: center; padding: 4px 6px; }
   .presets button { border-radius: 0; margin-left: -1px; padding: 4px 7px; }
   .presets button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .presets button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
