@@ -27,6 +27,25 @@ func Load(dir string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	return complete(abs, cfg)
+}
+
+// LoadWithMain loads the team config rooted at dir as if plumb.yaml held
+// data, without touching the file: it checks a candidate before it is saved.
+func LoadWithMain(dir string, data []byte) (*Config, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve config dir %q: %w", dir, err)
+	}
+	cfg, err := parseMain(filepath.Join(abs, MainFile), data)
+	if err != nil {
+		return nil, err
+	}
+	return complete(abs, cfg)
+}
+
+// complete adds the Saved Queries and defaults to a parsed plumb.yaml, then validates.
+func complete(abs string, cfg *Config) (*Config, error) {
 	queries, err := loadQueries(abs)
 	if err != nil {
 		return nil, err
@@ -49,6 +68,10 @@ func loadMain(dir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
+	return parseMain(path, data)
+}
+
+func parseMain(path string, data []byte) (*Config, error) {
 	var cfg Config
 	if err := yaml.UnmarshalWithOptions(data, &cfg, yaml.DisallowUnknownField()); err != nil {
 		return nil, fmt.Errorf("%s: %s", path, yaml.FormatError(err, false, true))

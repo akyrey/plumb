@@ -66,6 +66,8 @@ class Session {
   tailOpen = $state(false);
   /** True while the AWS settings dialog is open. */
   awsSettingsOpen = $state(false);
+  /** True while the team config (plumb.yaml) dialog is open. */
+  teamConfigOpen = $state(false);
   busy = $state('');
 
   #runToken = 0;

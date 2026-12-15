@@ -1,0 +1,147 @@
+<script lang="ts">
+  import { session } from '../lib/session.svelte';
+  import {
+    appNames,
+    environmentNames,
+    MAX_REQUEST_SET_CAP,
+    settingsProblems,
+    withOverride,
+    type TeamSettings,
+  } from '../lib/teamConfig';
+
+  interface Props {
+    initial: TeamSettings;
+    busy: boolean;
+    onsave: (s: TeamSettings) => void;
+    oncancel: () => void;
+  }
+  let { initial, busy, onsave, oncancel }: Props = $props();
+
+  // A copy the form edits; the parent remounts the form after a save.
+  // svelte-ignore state_referenced_locally
+  let s = $state<TeamSettings>($state.snapshot(initial));
+  let tried = $state(false);
+
+  const catalog = $derived(session.boot?.catalog);
+  const envs = $derived(environmentNames(catalog, s));
+  const apps = $derived(appNames(catalog, s));
+  const problems = $derived(settingsProblems(s));
+  const changed = $derived(JSON.stringify(s) !== JSON.stringify($state.snapshot(initial)));
+
+  function submit(e: SubmitEvent) {
+    e.preventDefault();
+    tried = true;
+    if (problems.length) return;
+    onsave($state.snapshot(s));
+  }
+</script>
+
+<form class="form" onsubmit={submit} novalidate data-testid="team-config-form">
+  <fieldset>
+    <legend>Log groups</legend>
+    <label>
+      <span>Log group pattern</span>
+      <input class="mono" bind:value={s.logGroupPattern} placeholder={'/{env}/services/{app}'} required data-testid="cfg-pattern" />
+      <small class="muted">Where plumb finds each App's logs. Must contain <code>{'{env}'}</code> and <code>{'{app}'}</code>.</small>
+    </label>
+    <label>
+      <span>Region</span>
+      <input class="mono" bind:value={s.region} placeholder="the AWS session's region" data-testid="cfg-region" />
+      <small class="muted">Region of the log groups. Leave empty to use the AWS session's region.</small>
+    </label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Guardrails</legend>
+    <div class="grid3">
+      <label>
+        <span>Default range</span>
+        <input class="mono" bind:value={s.guardrails.defaultRange} placeholder="1h" data-testid="cfg-default-range" />
+      </label>
+      <label>
+        <span>Confirm ranges over</span>
+        <input class="mono" bind:value={s.guardrails.confirmRangeOver} placeholder="7d" data-testid="cfg-confirm-range" />
+      </label>
+      <label>
+        <span>Request Set cap</span>
+        <input type="number" min="1" max={MAX_REQUEST_SET_CAP} step="1" bind:value={s.guardrails.requestSetCap} data-testid="cfg-cap" />
+      </label>
+    </div>
+    <small class="muted">Durations like <code>30m</code>, <code>1h</code> or <code>7d</code>. plumb asks before running a production query over a longer range.</small>
+  </fieldset>
+
+  <fieldset>
+    <legend>Environments</legend>
+    {#if envs.length}
+      <table>
+        <thead><tr><th>Name</th><th>Label</th><th>Order</th><th title="Show a red banner and ask before long queries">Production</th></tr></thead>
+        <tbody>
+          {#each envs as name (name)}
+            {@const o = s.environments?.[name] ?? {}}
+            <tr>
+              <td class="mono">{name}</td>
+              <td><input value={o.label ?? ''} placeholder={name} oninput={(e) => (s = withOverride(s, 'environments', name, { label: e.currentTarget.value }))} aria-label="Label of {name}" /></td>
+              <td><input class="order" type="number" step="1" value={o.order ?? ''} oninput={(e) => (s = withOverride(s, 'environments', name, { order: e.currentTarget.valueAsNumber || 0 }))} aria-label="Order of {name}" /></td>
+              <td class="center"><input type="checkbox" checked={!!o.danger} onchange={(e) => (s = withOverride(s, 'environments', name, { danger: e.currentTarget.checked }))} aria-label="{name} is production" /></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}
+      <p class="muted small">No Environments found yet: sign in to AWS to list them.</p>
+    {/if}
+  </fieldset>
+
+  <fieldset>
+    <legend>Apps</legend>
+    {#if apps.length}
+      <div class="apps">
+        <table>
+          <thead><tr><th>Name</th><th>Label</th><th>Hidden</th></tr></thead>
+          <tbody>
+            {#each apps as name (name)}
+              {@const o = s.apps?.[name] ?? {}}
+              <tr>
+                <td class="mono">{name}</td>
+                <td><input value={o.label ?? ''} placeholder={name} oninput={(e) => (s = withOverride(s, 'apps', name, { label: e.currentTarget.value }))} aria-label="Label of {name}" /></td>
+                <td class="center"><input type="checkbox" checked={!!o.hidden} onchange={(e) => (s = withOverride(s, 'apps', name, { hidden: e.currentTarget.checked }))} aria-label="Hide {name}" /></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else}
+      <p class="muted small">No Apps found yet: sign in to AWS to list them.</p>
+    {/if}
+  </fieldset>
+
+  {#if tried && problems.length}
+    <div class="err-box" data-testid="cfg-problems"><ul>{#each problems as p (p)}<li>{p}</li>{/each}</ul></div>
+  {/if}
+
+  <div class="buttons">
+    <button type="button" onclick={oncancel} disabled={busy}>Close</button>
+    <button type="submit" class="primary" disabled={busy || !changed} data-testid="cfg-save">{busy ? 'Saving…' : 'Save to plumb.yaml'}</button>
+  </div>
+</form>
+
+<style>
+  .form { display: flex; flex-direction: column; gap: 12px; }
+  fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  label { display: flex; flex-direction: column; gap: 3px; }
+  label > span { font-size: 12px; color: var(--muted); }
+  small, .small { font-size: 11px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grid3 input { width: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 6px; }
+  td { padding: 2px 6px; }
+  td input:not([type='checkbox']) { width: 100%; padding: 2px 6px; }
+  .order { max-width: 72px; }
+  .center { text-align: center; }
+  .apps { max-height: 220px; overflow: auto; }
+  .err-box ul { margin: 0; padding-left: 18px; }
+  p { margin: 0; }
+  @media (max-width: 520px) { .grid3 { grid-template-columns: 1fr; } }
+</style>

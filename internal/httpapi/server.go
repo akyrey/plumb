@@ -83,6 +83,8 @@ type Server struct {
 
 	// sessionsMu serialises changes to the saved AWS sessions.
 	sessionsMu sync.Mutex
+	// configMu serialises edits of plumb.yaml made from the UI.
+	configMu sync.Mutex
 
 	mu        sync.RWMutex
 	st        *state
@@ -188,6 +190,10 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/aws/sessions/{id}", s.handleDeleteSession)
 	api.HandleFunc("POST /api/aws/sessions/{id}/activate", s.handleActivateSession)
 	api.HandleFunc("POST /api/config/reload", s.handleReload)
+	api.HandleFunc("GET /api/config/settings", s.handleGetConfigSettings)
+	api.HandleFunc("PUT /api/config/settings", s.handlePutConfigSettings)
+	api.HandleFunc("GET /api/config/file", s.handleGetConfigFile)
+	api.HandleFunc("PUT /api/config/file", s.handlePutConfigFile)
 	api.HandleFunc("POST /api/compile", s.handleCompile)
 	api.HandleFunc("POST /api/runs", s.handleStartRun)
 	api.HandleFunc("GET /api/runs/{id}", s.handlePollRun)
