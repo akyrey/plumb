@@ -96,6 +96,30 @@ test('live tail streams new entries', async ({ page }) => {
   await expect(tail.getByTestId('detail')).toBeVisible();
 });
 
+test('edits the team config from the settings menu', async ({ page }) => {
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('open-team-config').click();
+  const dialog = page.getByTestId('team-config');
+  await expect(dialog).toBeVisible();
+
+  const cap = dialog.getByTestId('cfg-cap');
+  await expect(cap).toHaveValue('200');
+  await cap.fill('5000');
+  await dialog.getByTestId('cfg-save').click();
+  await expect(dialog.getByTestId('cfg-problems')).toContainText('1 to 1000');
+
+  await cap.fill('250');
+  await dialog.getByLabel('Label of staging').fill('Staging (e2e)');
+  await dialog.getByTestId('cfg-save').click();
+  await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
+  await expect(page.getByTestId('env-select')).toContainText('Staging (e2e)', { timeout: 10_000 });
+
+  // The text view shows the saved file, comments included.
+  await dialog.getByTestId('cfg-tab-file').click();
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/requestSetCap: 250/);
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/# Team configuration for plumb/);
+});
+
 test('saves the current query as a Saved Query', async ({ page }) => {
   await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();

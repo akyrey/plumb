@@ -1,0 +1,258 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const editableMain = `# Team configuration
+region: eu-west-1 # TODO region
+logGroupPattern: "/{env}/services/{app}"
+
+environments:
+  # staging comes first
+  staging:
+    order: 1
+  production:
+    order: 2
+    danger: true
+
+apps: {}
+#  orders-api: { label: Orders API }
+
+guardrails:
+  defaultRange: 1h
+  confirmRangeOver: 7d # keep in step with the budget
+  requestSetCap: 200
+
+logSources:
+  - name: access
+    match:
+      prefix: { logger: "http.log.access" } # access log
+`
+
+func editableSettings() Settings {
+	return Settings{
+		Region:          "us-east-1",
+		LogGroupPattern: "/{env}/svc/{app}",
+		Guardrails:      GuardrailSettings{DefaultRange: "30m", ConfirmRangeOver: "3d", RequestSetCap: 300},
+		Environments: map[string]EnvironmentOverride{
+			"staging":    {Label: "Staging", Order: 1},
+			"production": {Label: "Prod", Order: 2, Danger: true},
+			"qa":         {},
+		},
+		Apps: map[string]AppOverride{"orders-api": {Label: "Orders"}, "internal": {Hidden: true}},
+	}
+}
+
+func TestApplySettingsChangesTheEditedKeys(t *testing.T) {
+	out, err := ApplySettings([]byte(editableMain), editableSettings())
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	cfg, err := parseMain("plumb.yaml", out)
+	if err != nil {
+		t.Fatalf("result does not parse: %v\n%s", err, out)
+	}
+	if cfg.Region != "us-east-1" || cfg.LogGroupPattern != "/{env}/svc/{app}" {
+		t.Errorf("region/pattern = %q / %q", cfg.Region, cfg.LogGroupPattern)
+	}
+	g := cfg.Guardrails
+	if g.DefaultRange.Std() != 30*time.Minute || g.ConfirmRangeOver.Std() != 3*24*time.Hour || g.RequestSetCap != 300 {
+		t.Errorf("guardrails = %+v", g)
+	}
+	if got := cfg.Environments["production"]; got != (EnvironmentOverride{Label: "Prod", Order: 2, Danger: true}) {
+		t.Errorf("production = %+v", got)
+	}
+	if _, ok := cfg.Environments["qa"]; ok {
+		t.Error("an empty override should be left out")
+	}
+	if cfg.Apps["orders-api"].Label != "Orders" || !cfg.Apps["internal"].Hidden {
+		t.Errorf("apps = %+v", cfg.Apps)
+	}
+}
+
+func TestApplySettingsKeepsCommentsAndOtherKeys(t *testing.T) {
+	out, err := ApplySettings([]byte(editableMain), editableSettings())
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	text := string(out)
+	for _, want := range []string{
+		"# Team configuration",
+		"# TODO region",
+		"# staging comes first",
+		"# keep in step with the budget",
+		"# access log",
+		"logger: \"http.log.access\"",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("lost %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestApplySettingsEmptyValues(t *testing.T) {
+	s := editableSettings()
+	s.Region = ""
+	s.Apps = nil
+	out, err := ApplySettings([]byte(editableMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	text := string(out)
+	if strings.Contains(text, "region:") {
+		t.Errorf("an empty region should remove the key:\n%s", text)
+	}
+	if !strings.Contains(text, "apps: {}") {
+		t.Errorf("no app overrides should be written as {}:\n%s", text)
+	}
+}
+
+func TestApplySettingsAddsMissingKeys(t *testing.T) {
+	out, err := ApplySettings([]byte("logGroupPattern: \"/{env}/{app}\"\n"), editableSettings())
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	cfg, err := parseMain("plumb.yaml", out)
+	if err != nil {
+		t.Fatalf("result does not parse: %v\n%s", err, out)
+	}
+	if cfg.Guardrails.RequestSetCap != 300 || cfg.Environments["staging"].Label != "Staging" {
+		t.Errorf("missing keys not added:\n%s", out)
+	}
+}
+
+func TestApplySettingsRejectsNonMapping(t *testing.T) {
+	if _, err := ApplySettings([]byte("- a\n- b\n"), editableSettings()); err == nil {
+		t.Fatal("expected an error for a list document")
+	}
+}
+
+func TestSettingsOfRoundTrip(t *testing.T) {
+	cfg, err := Load(exampleDir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	s := SettingsOf(cfg)
+	if s.Guardrails.DefaultRange != "1h" || s.Guardrails.ConfirmRangeOver != "7d" || s.Guardrails.RequestSetCap != 200 {
+		t.Errorf("guardrails = %+v", s.Guardrails)
+	}
+	if !s.Environments["production"].Danger {
+		t.Error("production should be danger")
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	cases := map[time.Duration]string{
+		time.Hour:                     "1h",
+		90 * time.Minute:              "1h30m",
+		15 * time.Minute:              "15m",
+		7 * 24 * time.Hour:            "7d",
+		45 * time.Second:              "45s",
+		time.Hour + 5*time.Second:     "1h0m5s",
+		36 * time.Hour:                "36h",
+		24*time.Hour + 30*time.Minute: "24h30m",
+	}
+	for d, want := range cases {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", d, got, want)
+		}
+		if back, err := ParseDuration(want); err != nil || back != d {
+			t.Errorf("ParseDuration(%q) = %v, %v; want %v", want, back, err, d)
+		}
+	}
+}
+
+func copyExample(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	data, err := os.ReadFile(filepath.Join(exampleDir, MainFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, MainFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestSaveMainWritesValidConfig(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := ReadMain(dir)
+	next, err := ApplySettings(data, Settings{
+		LogGroupPattern: "/{env}/x/{app}",
+		Guardrails:      GuardrailSettings{DefaultRange: "2h", ConfirmRangeOver: "7d", RequestSetCap: 100},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := SaveMain(dir, Version(data), next)
+	if err != nil {
+		t.Fatalf("SaveMain: %v", err)
+	}
+	if cfg.LogGroupPattern != "/{env}/x/{app}" {
+		t.Errorf("pattern = %q", cfg.LogGroupPattern)
+	}
+	written, _ := ReadMain(dir)
+	if string(written) != string(next) {
+		t.Error("file not written")
+	}
+	info, _ := os.Stat(MainPath(dir))
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want the original 0600", info.Mode().Perm())
+	}
+}
+
+func TestSaveMainRejectsInvalidConfig(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := ReadMain(dir)
+	bad := strings.Replace(string(data), "requestSetCap: 200", "requestSetCap: 5000", 1)
+	if _, err := SaveMain(dir, Version(data), []byte(bad)); err == nil {
+		t.Fatal("expected a validation error")
+	}
+	after, _ := ReadMain(dir)
+	if string(after) != string(data) {
+		t.Error("an invalid config must not be written")
+	}
+}
+
+func TestSaveMainRejectsUnknownKeys(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := ReadMain(dir)
+	if _, err := SaveMain(dir, Version(data), append(data, []byte("bogus: 1\n")...)); err == nil {
+		t.Fatal("expected an error for an unknown key")
+	}
+}
+
+func TestSaveMainRejectsStaleVersion(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := ReadMain(dir)
+	_, err := SaveMain(dir, "not-the-version", data)
+	if !errors.Is(err, ErrStale) {
+		t.Fatalf("err = %v, want ErrStale", err)
+	}
+}
+
+func TestApplySettingsKeepsLayout(t *testing.T) {
+	cfg, err := parseMain("plumb.yaml", []byte(editableMain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Guardrails.DefaultRange = Duration(time.Hour)
+	cfg.Guardrails.ConfirmRangeOver = Duration(7 * 24 * time.Hour)
+	cfg.Guardrails.RequestSetCap = 200
+	// Unchanged values: only the formatting yaml.v3 normalises may differ.
+	out, err := ApplySettings([]byte(editableMain), SettingsOf(cfg))
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	want := strings.Replace(editableMain, `{ logger: "http.log.access" }`, `{logger: "http.log.access"}`, 1)
+	if string(out) != want {
+		t.Errorf("layout changed:\n--- got\n%s\n--- want\n%s", out, want)
+	}
+}

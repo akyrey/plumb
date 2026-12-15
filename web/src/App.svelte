@@ -13,6 +13,7 @@
   import SignIn from './components/SignIn.svelte';
   import Splitter from './components/Splitter.svelte';
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
+  import TeamConfigDialog from './components/TeamConfigDialog.svelte';
   import { layout } from './lib/layout.svelte';
   import { installShortcuts } from './lib/shortcuts';
   import { isDesktop } from './lib/shell';
@@ -110,6 +111,7 @@
   <ValueMenu />
   <Overlays />
   {#if session.awsSettingsOpen}<AwsSessionsDialog />{/if}
+  {#if session.teamConfigOpen}<TeamConfigDialog />{/if}
 </div>
 
 <style>

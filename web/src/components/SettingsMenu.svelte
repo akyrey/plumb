@@ -45,6 +45,9 @@
   >
   {#if open}
     <div class="pop" role="menu" data-testid="settings-menu">
+      <button class="ghost item" role="menuitem" onclick={() => run(() => (session.teamConfigOpen = true))} data-testid="open-team-config">
+        <Icon name="settings" /> Team config…
+      </button>
       <button class="ghost item" role="menuitem" onclick={reload} title="Re-read plumb.yaml and the Saved Queries, and list the log groups again" data-testid="reload-config">
         <Icon name="refresh" /> Reload config
       </button>
