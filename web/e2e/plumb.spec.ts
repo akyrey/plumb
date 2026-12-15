@@ -165,6 +165,7 @@ test('collapses and resizes panels, and remembers the layout', async ({ page }) 
   await page.getByTestId('collapse-editor').click();
   await expect(page.getByTestId('query-text')).toBeHidden();
   await expect(page.getByTestId('run')).toBeVisible();
+  await page.getByTestId('settings-button').click();
   await page.getByTestId('reset-layout').click();
   await expect(page.getByTestId('saved-queries')).toBeVisible();
   await expect(page.getByTestId('query-text')).toBeVisible();
