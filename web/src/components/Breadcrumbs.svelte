@@ -5,6 +5,14 @@
 
   const trail = $derived(session.trail!);
 
+  const MIDDLE_BUTTON = 1;
+
+  function closeOnMiddleClick(e: MouseEvent, index: number) {
+    if (e.button !== MIDDLE_BUTTON) return;
+    e.preventDefault();
+    session.closeStep(index);
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(shareableLink(location));
@@ -16,6 +24,9 @@
 </script>
 
 <nav class="trail" aria-label="Trail" data-testid="trail">
+  <button class="new" onclick={() => session.newQuery()} title="Start a new, empty query (the Environment, Apps and time range are kept)" data-testid="new-query"
+    >+ New query</button
+  >
   {#each trail.steps as step, i (step.id)}
     {#if i > 0}<span class="sep">›</span>{/if}
     <button
@@ -24,7 +35,10 @@
       class:ahead={i > trail.cursor}
       class:rs={!!step.requestSet}
       onclick={() => session.update((t) => goTo(t, i))}
-      title={step.text}>{step.label}</button
+      onmousedown={(e) => e.button === MIDDLE_BUTTON && e.preventDefault()}
+      onauxclick={(e) => closeOnMiddleClick(e, i)}
+      title="{step.text}\n\nMiddle-click to close{i === trail.cursor ? ' (or ⌘W)' : ''}"
+      data-testid="crumb">{step.label}</button
     >
   {/each}
   <span class="spacer"></span>
@@ -38,5 +52,6 @@
   .crumb.ahead { opacity: 0.55; border-style: dashed; }
   .crumb.rs:not(.active) { border-color: var(--src-usage); }
   .sep { color: var(--muted); }
+  .new { margin-right: 6px; font-weight: 600; color: var(--accent); }
   .spacer { flex: 1; }
 </style>

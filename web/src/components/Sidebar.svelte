@@ -1,7 +1,7 @@
 <script lang="ts">
   import { del, get, post } from '../lib/api';
   import { session } from '../lib/session.svelte';
-  import { adHocStep, decodeTrail, encodeTrail, newTrail } from '../lib/trail';
+  import { decodeTrail, encodeTrail } from '../lib/trail';
   import type { HistoryEntry, SavedTrail } from '../lib/types';
   import { layout } from '../lib/layout.svelte';
   import CollapseButton from './CollapseButton.svelte';
@@ -107,7 +107,7 @@
     </ul>
     <button
       class="new"
-      onclick={() => session.update((t) => newTrail(t.ctx, adHocStep()))}
+      onclick={() => session.newQuery()}
       >+ New ad-hoc query</button
     >
   {:else if tab === 'history'}

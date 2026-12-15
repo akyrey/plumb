@@ -14,6 +14,8 @@
   import Splitter from './components/Splitter.svelte';
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import { layout } from './lib/layout.svelte';
+  import { installShortcuts } from './lib/shortcuts';
+  import { isDesktop } from './lib/shell';
 
   let sidebarEl: HTMLDivElement | undefined = $state();
   let editorEl: HTMLDivElement | undefined = $state();
@@ -21,6 +23,7 @@
 
   onMount(() => {
     session.init();
+    return installShortcuts(window, { closeStep: () => session.closeStep(), newQuery: () => session.newQuery() }, isDesktop());
   });
 
   const boot = $derived(session.boot);

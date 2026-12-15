@@ -83,6 +83,8 @@ make build         # → bin/plumb (UI embedded)
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
 | Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
+| Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. |
+| Start over | **+ New query** (left of the Trail) opens an empty ad-hoc query. It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
 | Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
@@ -90,7 +92,7 @@ make build         # → bin/plumb (UI embedded)
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
 | Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **Reset layout** restores everything. The layout is remembered per browser. |
 
-Shortcut: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query.
+Shortcuts: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query; <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> closes the current step. In the desktop app, <kbd>⌘</kbd> + <kbd>N</kbd> starts a new query and <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> closes the window. In a browser, Chrome and Safari keep <kbd>⌘</kbd> + <kbd>W</kbd> for closing the tab, so middle-click the breadcrumb instead.
 
 ### Writing Saved Queries
 
