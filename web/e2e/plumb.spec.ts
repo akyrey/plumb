@@ -88,7 +88,12 @@ test('live tail streams new entries', async ({ page }) => {
   await page.getByTestId('tail-toggle').click();
   const tail = page.getByTestId('live-tail');
   await expect(tail).toContainText('live', { timeout: 10_000 });
-  await expect(tail.locator('.line').first()).toBeVisible({ timeout: 10_000 });
+  // Entries show in the same table as query results, with the Log Source columns.
+  const table = tail.getByTestId('tail-table');
+  await expect(table.locator('.row:not(.head)').first()).toBeVisible({ timeout: 10_000 });
+  await expect(table.locator('.row.head')).toContainText('@timestamp');
+  await table.locator('.row:not(.head)').first().click();
+  await expect(tail.getByTestId('detail')).toBeVisible();
 });
 
 test('saves the current query as a Saved Query', async ({ page }) => {

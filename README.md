@@ -87,6 +87,7 @@ make build         # → bin/plumb (UI embedded)
 | Start over | **+ New query** (left of the Trail) opens an empty ad-hoc query. It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
+| Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a value to filter on it, or a row to see the whole entry. |
 | Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
