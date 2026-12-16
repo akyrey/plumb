@@ -37,3 +37,7 @@
 **Trail**: The ordered chain of Drill-down steps taken in one investigation. The user can go back to any earlier step without losing its context.
 
 **Live Tail**: Watching new Log Entries as they arrive, instead of querying past ones.
+
+**Job**: One queued unit of work a Request started, identified by its job id (a UUID that stays the same across retries). A Job can have several attempts, each with a start and, unless it was killed or is still running, a finish or a failure. _Avoid_: task (TASK is the Execution Context Jobs run in).
+
+**Request Timeline**: A visual view of one or more Requests over time: the HTTP part, its Jobs and their attempts, and a mark for every Log Entry. One Request is shown as lanes (per Log Source, Execution Context and Job); a Request Set as stacked rows, one per Request.

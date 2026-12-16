@@ -1,7 +1,7 @@
 <script lang="ts">
   import { post } from '../lib/api';
   import { DEFAULT_LIMIT, MAX_LIMIT, session } from '../lib/session.svelte';
-  import { describeFilter, removeFilter, replaceCurrent, toInput } from '../lib/trail';
+  import { describeFilter, removeFilter, replaceCurrent, stepRange, toInput } from '../lib/trail';
   import { formatCount } from '../lib/results';
   import { resolve } from '../lib/time';
   import { kindOf, kindOptions, reconcileParams, upsertParam, valuesFor, withKind, type ParamKind } from '../lib/params';
@@ -76,7 +76,7 @@
   async function toggleCompiled() {
     showCompiled = !showCompiled;
     if (!showCompiled) return;
-    const { start, end } = resolve(session.trail!.ctx.range);
+    const { start, end } = resolve(stepRange(session.trail!));
     try {
       const res = await post<RunResponse>('/api/compile', {
         input: { ...toInput(step), text, params, paramValues },

@@ -354,3 +354,47 @@ test('keeps each query in its own tab and switches between them', async ({ page 
   await expect(tabs).toHaveCount(count - 2);
   await expect(tabs.filter({ hasText: 'Application errors' })).toHaveCount(0);
 });
+
+test('opens the timeline of a Request from its request id and switches views', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  await page.getByTestId('detail').getByRole('button', { name: /^"01M9/ }).first().click();
+  await page.getByTestId('open-timeline').click();
+
+  const panel = page.getByTestId('timeline-panel');
+  await expect(panel).toContainText('Request', { timeout: 15_000 });
+  await expect(page.getByTestId('timeline')).toBeVisible();
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+  await expect(page.getByTestId('range-button')).toContainText('Step:');
+  await expect(table).toContainText('access');
+
+  await page.getByTestId('view-table').click();
+  await expect(panel).toBeHidden();
+  await page.getByTestId('view-timeline').click();
+  await expect(panel).toBeVisible();
+
+  // The view is part of the link.
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
+});
+
+test('stacks the Requests of a Request Set and drills into one', async ({ page }) => {
+  await page.getByRole('button', { name: '3d', exact: true }).click();
+  await openSaved(page, 'Server errors by endpoint');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^api\.v1\./ }).click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: /Logs of these failing requests/ }).click();
+
+  const panel = page.getByTestId('timeline-panel');
+  await expect(panel).toContainText(/\d+ Requests/, { timeout: 15_000 });
+  await panel.getByRole('combobox', { name: 'Sort Requests' }).selectOption('errors');
+  await panel.getByRole('button', { name: 'Clock' }).click();
+  await expect(panel.getByRole('button', { name: 'Clock' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByTestId('timeline-request').first().dispatchEvent('click');
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
+  await expect(panel).toContainText(/Request \S+/, { timeout: 15_000 });
+});

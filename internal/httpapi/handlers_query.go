@@ -292,6 +292,7 @@ type configSummary struct {
 	Guardrails      guardrailsSummary                `json:"guardrails"`
 	Queries         []config.SavedQuery              `json:"queries"`
 	RequestIDField  string                           `json:"requestIdField"`
+	Timeline        config.Timeline                  `json:"timeline"`
 }
 
 type guardrailsSummary struct {
@@ -317,5 +318,6 @@ func summarize(cfg *config.Config) configSummary {
 		},
 		Queries:        queries,
 		RequestIDField: RequestIDField,
+		Timeline:       cfg.Timeline,
 	}
 }

@@ -9,7 +9,9 @@
   import CollapseButton from './CollapseButton.svelte';
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
+  import TimelinePanel from './TimelinePanel.svelte';
   import { layout } from '../lib/layout.svelte';
+  import { timelineEligible } from '../lib/trail';
 
   const run = $derived(session.run);
   const step = $derived(session.step!);
@@ -31,6 +33,10 @@
       series: numeric.map((c) => ({ label: c, values: sorted.map((r) => (r.raw[c] === undefined ? null : Number(r.raw[c]))) })),
     };
   });
+
+  const canTimeline = $derived(timelineEligible(step, session.cfg));
+  // Gated on canTimeline too, so a step that lost its request filter falls back to the table it can switch to.
+  const showTimeline = $derived(canTimeline && step.view === 'timeline' && entries && rows.length > 0);
 
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
 
@@ -64,6 +70,12 @@
       <span class="muted">{formatCount(run.stats.recordsMatched)} matched / {formatCount(run.stats.recordsScanned)} scanned records</span>
     {/if}
     <span class="spacer"></span>
+    {#if canTimeline}
+      <div class="seg" role="group" aria-label="Show results as">
+        <button class:active={step.view !== 'timeline'} aria-pressed={step.view !== 'timeline'} onclick={() => session.setView({ view: 'table' })} data-testid="view-table">Table</button>
+        <button class:active={step.view === 'timeline'} aria-pressed={step.view === 'timeline'} onclick={() => session.setView({ view: 'timeline' })} data-testid="view-timeline">Timeline</button>
+      </div>
+    {/if}
     <button class="ghost" disabled={!rows.length} onclick={() => exportAs('csv')}>Export CSV</button>
     <button class="ghost" disabled={!rows.length} onclick={() => exportAs('json')}>Export JSON</button>
     <button class="ghost" disabled={!run.query} onclick={copyQuery}>Copy query</button>
@@ -89,6 +101,10 @@
     {#if !layout.collapsed('series')}
       <Splitter panel="series" axis="y" label="Resize time series chart" measure={() => 160} />
     {/if}
+  {/if}
+
+  {#if showTimeline}
+    <TimelinePanel {rows} {step} {limit} />
   {/if}
 
   {#if rows.length}
@@ -128,4 +144,9 @@
   .ts { flex-shrink: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
   .table-wrap { display: flex; gap: 8px; flex: 1; min-height: 160px; }
   .empty { padding: 24px; text-align: center; }
+  .seg { display: flex; }
+  .seg button { border-radius: 0; margin-left: -1px; padding: 2px 8px; font-size: 12px; }
+  .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  .seg button.active { background: var(--accent-soft); border-color: var(--accent); position: relative; }
 </style>

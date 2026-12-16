@@ -221,7 +221,11 @@ func TestBootstrap(t *testing.T) {
 			}
 		}
 		Config struct {
-			Queries []struct{ ID string }
+			Queries  []struct{ ID string }
+			Timeline struct {
+				Request struct{ Source string }
+				Jobs    struct{ ID string }
+			}
 		}
 	}
 	if err := json.Unmarshal(env.Data, &b); err != nil {
@@ -232,6 +236,9 @@ func TestBootstrap(t *testing.T) {
 	}
 	if len(b.Config.Queries) == 0 {
 		t.Error("no queries")
+	}
+	if b.Config.Timeline.Request.Source != "access" || b.Config.Timeline.Jobs.ID == "" {
+		t.Errorf("timeline = %+v", b.Config.Timeline)
 	}
 }
 

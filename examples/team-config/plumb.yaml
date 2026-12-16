@@ -104,3 +104,19 @@ canonicalFields:
     type: string
     paths:
       application: context.exception.class # verify against a real error entry
+
+# Request Timeline (docs/adr/0004). Both parts are optional: without them the
+# Timeline shows entries as markers only.
+timeline:
+  # The entry that records the HTTP part, written when the response is sent:
+  # the bar runs from its timestamp minus the duration to its timestamp.
+  request:
+    source: access
+    duration: { path: duration, unit: s }
+  # How queued Jobs are logged. id stays the same across retries.
+  jobs:
+    id: context.job_uuid # TODO: confirm against a real job entry
+    name: context.job
+    start: { equals: { message: job.processing } }
+    end: { equals: { message: job.processed } }
+    failed: { equals: { message: job.failed } }

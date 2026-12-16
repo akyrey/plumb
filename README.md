@@ -93,6 +93,8 @@ make build         # → bin/plumb (UI embedded)
 | Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a value to filter on it, or a row to see the whole entry. |
 | Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
+| See one Request over time | Click a request id, then **Open timeline of this Request**. The Timeline draws the HTTP part, each queued Job (failed attempts red, retries on the same row, jobs with no finish hatched) and a mark for every entry, in lanes per Log Source and Job. It looks from 5 minutes before the entry to 6 hours after; **Widen to 24h** looks further. Hover for details; click a mark to select the entry in the table below. |
+| Compare many Requests | A Request Set follow-up (or the **Table / Timeline** switch on it) stacks its Requests, one row each, lined up on their own start (**Clock** shows wall-clock time instead). Sort by total, HTTP time, Jobs or errors; click a Request to open its own Timeline. ⚠ marks Requests the row limit may have cut off. |
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
 | Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **⚙ → Reset layout** restores everything. The layout is remembered per browser. |
 
@@ -120,6 +122,25 @@ followUps:                       # declared Drill-downs offered on result values
     label: Logs of these requests
     query: request-set-logs
     requestSet: true             # collect the Requests behind the row, then open the target on them
+```
+
+`view: timeline` opens the query as a Request Timeline (see below); include `@log` in its `fields` so Requests that cross Apps show which App wrote what.
+
+### Request Timeline
+
+The `timeline:` section of `plumb.yaml` tells the Timeline where the HTTP duration is and how Jobs are logged. Both parts are optional; without them the Timeline shows entries as marks only.
+
+```yaml
+timeline:
+  request:                       # the entry written when the response is sent
+    source: access
+    duration: { path: duration, unit: s }   # s or ms
+  jobs:
+    id: context.job_uuid         # same across retries
+    name: context.job
+    start: { equals: { message: job.processing } }   # Log Source match syntax
+    end: { equals: { message: job.processed } }
+    failed: { equals: { message: job.failed } }
 ```
 
 The Environment, Apps and time range are never written into a query: plumb supplies them from the context.

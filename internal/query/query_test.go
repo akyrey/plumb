@@ -89,7 +89,7 @@ func TestCompileFieldParamAndFilters(t *testing.T) {
 	want := `filter (type = "api_usage") or (ispresent(level_name) and ispresent(channel))
 | filter not (extra.kind = "TASK")
 | filter (requestId = "01ABC" or extra.request_id = "01ABC")
-| fields @timestamp, @message
+| fields @timestamp, @message, @log
 | sort @timestamp asc`
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

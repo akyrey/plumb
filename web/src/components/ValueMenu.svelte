@@ -12,6 +12,10 @@
   );
   const followUps = $derived((saved?.followUps ?? []).map((fu, i) => ({ fu, i })).filter(({ fu }) => m?.row && fu.on === m.path));
   const isBin = $derived(!!m && isBinColumn(m.path));
+  /** A request id taken from an entry: it can open that Request's Timeline. */
+  const canOpenTimeline = $derived(
+    !!m && !!m.value && m.at !== undefined && !Number.isNaN(m.at) && (canonical ?? m.path) === session.cfg.requestIdField,
+  );
   const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
 
   function close() {
@@ -55,6 +59,11 @@
       <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'eq', m.source))}>Filter: = this value</button>
       <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'neq', m.source))}>Exclude this value</button>
       <button role="menuitem" onclick={() => act(() => session.groupBy(m.path, m.source))}>Group by {canonical ? (session.cfg.canonicalFields[canonical]?.label ?? canonical) : 'this field'}</button>
+    {/if}
+    {#if canOpenTimeline}
+      <button role="menuitem" class="follow" data-testid="open-timeline" onclick={() => act(() => session.openTimeline(m.value, m.at!))}>
+        Open timeline of this Request
+      </button>
     {/if}
     {#if m.row}
       <button role="menuitem" onclick={() => act(() => session.showEntries(m.row!))}>Show entries for this row</button>

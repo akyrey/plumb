@@ -1,0 +1,109 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+const timelineMain = minimalMain + `timeline:
+  request:
+    source: usage
+    duration: { path: Latency, unit: ms }
+  jobs:
+    id: context.job_uuid
+    name: context.job
+    start: { equals: { message: job.processing } }
+    end: { equals: { message: job.processed } }
+    failed: { equals: { message: job.failed } }
+`
+
+func TestLoadTimeline(t *testing.T) {
+	cfg, err := Load(writeConfig(t, timelineMain, map[string]string{
+		"q.yaml": "name: Q\nquery: x\nview: timeline\n",
+	}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	tl := cfg.Timeline
+	if tl.Request == nil || tl.Request.Source != "usage" || tl.Request.Duration.Path != "Latency" || tl.Request.Duration.Unit != UnitMs {
+		t.Errorf("request = %+v", tl.Request)
+	}
+	if tl.Jobs == nil || tl.Jobs.ID != "context.job_uuid" || tl.Jobs.Name != "context.job" {
+		t.Fatalf("jobs = %+v", tl.Jobs)
+	}
+	if tl.Jobs.Start.Equals["message"] != "job.processing" || tl.Jobs.Failed == nil {
+		t.Errorf("job matches = %+v", tl.Jobs)
+	}
+	if q, _ := cfg.Query("q"); q.View != ViewTimeline {
+		t.Errorf("view = %q", q.View)
+	}
+}
+
+func TestLoadWithoutTimelineIsValid(t *testing.T) {
+	cfg, err := Load(writeConfig(t, minimalMain, nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Timeline.Request != nil || cfg.Timeline.Jobs != nil {
+		t.Errorf("timeline = %+v, want empty", cfg.Timeline)
+	}
+}
+
+func TestLoadTimelineDefaultsUnitToSeconds(t *testing.T) {
+	main := minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: Latency }\n"
+	cfg, err := Load(writeConfig(t, main, nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Timeline.Request.Duration.Unit != UnitS {
+		t.Errorf("unit = %q, want s", cfg.Timeline.Request.Duration.Unit)
+	}
+}
+
+func TestValidateTimeline(t *testing.T) {
+	jobs := func(body string) string { return minimalMain + "timeline:\n  jobs:\n" + body }
+	tests := []struct {
+		name    string
+		main    string
+		queries map[string]string
+		want    string
+	}{
+		{"unknown request source", minimalMain + "timeline:\n  request:\n    source: nope\n    duration: { path: d }\n", nil, `timeline.request.source: unknown Log Source "nope"`},
+		{"empty duration path", minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: \" \" }\n", nil, "timeline.request.duration.path: required"},
+		{"bad unit", minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: d, unit: h }\n", nil, `timeline.request.duration.unit "h" must be s or ms`},
+		{"jobs without id", jobs("    start: { equals: { m: a } }\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.id: required"},
+		{"jobs without start", jobs("    id: u\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.start: needs at least one of equals, prefix, present"},
+		{"jobs without end", jobs("    id: u\n    start: { equals: { m: a } }\n"), nil, "timeline.jobs.end: needs at least one of equals, prefix, present"},
+		{"empty failed match", jobs("    id: u\n    start: { equals: { m: a } }\n    end: { equals: { m: b } }\n    failed: {}\n"), nil, "timeline.jobs.failed: needs at least one of equals, prefix, present"},
+		{"bad query view", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: chart\n"}, `queries/q: view "chart" must be table or timeline`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeConfig(t, tt.main, tt.queries))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want error containing %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+// Saving the settings form must not drop the timeline section it doesn't edit.
+func TestApplySettingsKeepsTimeline(t *testing.T) {
+	cfg, err := LoadWithMain(t.TempDir(), []byte(timelineMain))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	s := SettingsOf(cfg)
+	s.Region = "eu-central-1"
+	out, err := ApplySettings([]byte(timelineMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	saved, err := LoadWithMain(t.TempDir(), out)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if saved.Timeline.Jobs == nil || saved.Timeline.Jobs.ID != "context.job_uuid" || saved.Timeline.Request.Source != "usage" {
+		t.Errorf("timeline lost: %+v", saved.Timeline)
+	}
+}

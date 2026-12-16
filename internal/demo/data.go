@@ -3,7 +3,9 @@ package demo
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -49,9 +51,10 @@ func Generate(now time.Time, days int, seed uint64) []Event {
 		}
 		env := envs[rng.IntN(len(envs))]
 		app := apps[rng.IntN(len(apps))]
-		out = append(out, request(rng, LogGroupName(env, app), env, t)...)
+		out = append(out, request(rng, env, app, t)...)
 	}
-	return out
+	// Jobs queued just before now would finish after it: keep them running.
+	return slices.DeleteFunc(out, func(ev Event) bool { return ev.Time.After(now) })
 }
 
 func ulid(rng *rand.Rand) string {
@@ -71,82 +74,114 @@ func mustJSON(v any) string {
 	return string(b)
 }
 
-// request generates the access, usage and application entries of one Request.
-func request(rng *rand.Rand, group, env string, t time.Time) []Event {
+// emitter collects the events of one Request, which may span log groups.
+type emitter struct {
+	t      time.Time
+	events []Event
+}
+
+// add records one entry at offset from the Request's start, stamping it with
+// its own time the way each producer does (Monolog datetime, Caddy ts).
+func (e *emitter) add(group string, offset time.Duration, v map[string]any) {
+	at := e.t.Add(offset)
+	entry := maps.Clone(v)
+	if _, ok := entry["level_name"]; ok {
+		entry["datetime"] = at.Format(time.RFC3339Nano)
+	} else if _, ok := entry["logger"]; ok {
+		entry["ts"] = float64(at.UnixNano()) / 1e9
+	}
+	e.events = append(e.events, Event{LogGroup: group, Time: at, Message: mustJSON(entry)})
+}
+
+// request generates the access, usage and application entries of one
+// Request, plus its queued Job and its call to a second App, if any.
+func request(rng *rand.Rand, env, app string, t time.Time) []Event {
+	group := LogGroupName(env, app)
 	rt := routes[rng.IntN(len(routes))]
 	reqID := ulid(rng)
 	tenant := tenants[rng.IntN(len(tenants))]
 	client := clients[rng.IntN(len(clients))]
 	user := userIDs[rng.IntN(len(userIDs))]
-	status := 200
-	switch roll := rng.IntN(100); {
-	case roll < 4:
-		status = 500
-	case roll < 6 && rt.name == "api.v1.cart.items.store":
-		status = 503
-	case roll < 12:
-		status = 422
-	case roll < 15:
-		status = 404
-	}
+	status := pickStatus(rng, rt)
 	latency := 20 + rng.Float64()*180
 	if rt.name == "api.v1.orders.store" {
 		latency *= 4
 	}
-	events := []Event{}
-	add := func(offset time.Duration, v any) {
-		events = append(events, Event{LogGroup: group, Time: t.Add(offset), Message: mustJSON(v)})
-	}
+	e := &emitter{t: t}
 	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
 	if user != "" {
 		extra["userId"] = user
 	}
-	add(0, map[string]any{
-		"message": fmt.Sprintf("Received request with valid client credentials for client_id: %s. [%s] %s", client, rt.method, rt.path),
-		"context": map[string]any{}, "level": 100, "level_name": "DEBUG", "channel": env,
-		"datetime": t.Format(time.RFC3339Nano), "extra": extra,
-	})
+	e.add(group, 0, appLine(env, "DEBUG", fmt.Sprintf("Received request with valid client credentials for client_id: %s. [%s] %s", client, rt.method, rt.path), map[string]any{}, extra))
 	if status >= 500 {
 		cls := failures[rng.IntN(len(failures))]
-		add(time.Duration(latency*0.8)*time.Millisecond, map[string]any{
-			"message": "Unhandled exception", "level": 400, "level_name": "ERROR", "channel": env,
-			"context":  map[string]any{"exception": map[string]any{"class": cls, "message": "Something went wrong", "code": 0, "file": "/app/src/Order/Services/Checkout.php:88"}},
-			"datetime": t.Format(time.RFC3339Nano), "extra": extra,
-		})
+		e.add(group, ms(latency*0.8), appLine(env, "ERROR", "Unhandled exception",
+			map[string]any{"exception": map[string]any{"class": cls, "message": "Something went wrong", "code": 0, "file": "/app/src/Order/Services/Checkout.php:88"}}, extra))
 	} else if rt.method == "POST" {
-		add(time.Duration(latency*0.5)*time.Millisecond, map[string]any{
-			"message": "cart.item.added", "level": 100, "level_name": "DEBUG", "channel": env,
-			"context":  map[string]any{"cart_item_id": 296000 + rng.IntN(999), "tag_count": 1},
-			"datetime": t.Format(time.RFC3339Nano), "extra": extra,
-		})
-		task := map[string]any{}
-		for k, v := range extra {
-			task[k] = v
-		}
-		task["kind"] = "TASK"
-		add(time.Duration(latency+400)*time.Millisecond, map[string]any{
-			"message": "job.processed", "level": 200, "level_name": "INFO", "channel": env,
-			"context": map[string]any{"job": "SyncOrderToWarehouse"}, "datetime": t.Format(time.RFC3339Nano), "extra": task,
-		})
+		e.add(group, ms(latency*0.5), appLine(env, "DEBUG", "cart.item.added", map[string]any{"cart_item_id": 296000 + rng.IntN(999), "tag_count": 1}, extra))
+		queueJob(rng, e, group, env, withKind(extra, "TASK"), ms(latency+300))
 	}
-	add(time.Duration(latency)*time.Millisecond, map[string]any{
-		"level": "info", "ts": float64(t.UnixNano()) / 1e9, "logger": "http.log.access.log0", "msg": "handled request",
+	if rt.name == "api.v1.orders.store" && app != "payments-api" {
+		callPayments(rng, e, env, reqID, ms(latency*0.3), extra)
+	}
+	e.add(group, ms(latency), accessLine(env, rt, user, latency, status, reqID, rng))
+	e.add(group, ms(latency+1), usageLine(env, client, tenant, latency, status, reqID, rt, rng))
+	return e.events
+}
+
+func pickStatus(rng *rand.Rand, rt route) int {
+	switch roll := rng.IntN(100); {
+	case roll < 4:
+		return 500
+	case roll < 6 && rt.name == "api.v1.cart.items.store":
+		return 503
+	case roll < 12:
+		return 422
+	case roll < 15:
+		return 404
+	}
+	return 200
+}
+
+func ms(v float64) time.Duration {
+	return time.Duration(v * float64(time.Millisecond))
+}
+
+var levels = map[string]int{"DEBUG": 100, "INFO": 200, "WARNING": 300, "ERROR": 400}
+
+// appLine is a Laravel (Monolog) Application entry.
+func appLine(env, level, message string, context, extra map[string]any) map[string]any {
+	return map[string]any{
+		"message": message, "level": levels[level], "level_name": level, "channel": env,
+		"context": context, "extra": extra,
+	}
+}
+
+func withKind(extra map[string]any, kind string) map[string]any {
+	return withField(extra, "kind", kind)
+}
+
+func accessLine(env string, rt route, user string, latency float64, status int, reqID string, rng *rand.Rand) map[string]any {
+	return map[string]any{
+		"level": "info", "logger": "http.log.access.log0", "msg": "handled request",
 		"request": map[string]any{"remote_ip": "10.0.0.12", "proto": "HTTP/1.1", "method": rt.method, "host": "orders-api." + env + ".example.internal:8080", "uri": rt.path + "?include=products", "headers": map[string]any{"User-Agent": []string{"node"}}},
 		"user_id": user, "duration": latency / 1000, "size": 1000 + rng.IntN(60000), "status": status,
 		"resp_headers": map[string]any{"X-Request-Id": []string{reqID}, "Content-Type": []string{"application/json"}},
-	})
+	}
+}
+
+func usageLine(env, client string, tenant int, latency float64, status int, reqID string, rt route, rng *rand.Rand) map[string]any {
 	serverErr, clientErr := 0, 0
 	if status >= 500 {
 		serverErr = 1
 	} else if status >= 400 {
 		clientErr = 1
 	}
-	add(time.Duration(latency+1)*time.Millisecond, map[string]any{
+	return map[string]any{
 		"Environment": env, "ClientId": client, "TenantId": fmt.Sprint(tenant), "Requests": 1, "Latency": latency,
 		"ClientErrors": clientErr, "ServerErrors": serverErr, "ResponseBytes": 1000 + rng.IntN(60000),
 		"type": "api_usage", "requestId": reqID, "method": rt.method, "route": rt.name, "status": status, "tenantHeader": nil,
-	})
-	return events
+	}
 }
 
 func newRand(seed uint64) *rand.Rand {

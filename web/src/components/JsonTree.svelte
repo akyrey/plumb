@@ -8,9 +8,11 @@
     path?: string;
     source?: string;
     row?: Row;
+    /** Time of the entry (epoch ms), for "Open timeline". */
+    at?: number;
     depth?: number;
   }
-  let { value, path = '', source, row, depth = 0 }: Props = $props();
+  let { value, path = '', source, row, at, depth = 0 }: Props = $props();
 
   const AUTO_EXPAND_DEPTH = 2;
   let collapsed = $state<Record<string, boolean>>({});
@@ -33,7 +35,7 @@
   }
 
   function menu(e: MouseEvent, p: string, v: unknown) {
-    session.menu = { x: e.clientX, y: e.clientY, path: p, value: v === null ? '' : String(v), source, row };
+    session.menu = { x: e.clientX, y: e.clientY, path: p, value: v === null ? '' : String(v), source, row, at };
   }
 
   function isCollapsed(key: string, v: unknown): boolean {
@@ -51,7 +53,7 @@
           <span class="muted">{Array.isArray(v) ? `[${(v as unknown[]).length}]` : `{${Object.keys(v as object).length}}`}</span>
         </button>
         {#if !isCollapsed(key, v)}
-          <JsonTree value={v} path={childPath(key)} {source} {row} depth={depth + 1} />
+          <JsonTree value={v} path={childPath(key)} {source} {row} {at} depth={depth + 1} />
         {/if}
       {:else}
         <span class="key">{key}</span>:

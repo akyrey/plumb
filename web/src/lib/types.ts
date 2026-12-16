@@ -50,6 +50,16 @@ export interface SavedQuery {
   params?: Param[];
   query: string;
   followUps?: FollowUp[];
+  /** How the query opens (docs/adr/0004). */
+  view?: StepView;
+}
+
+export type StepView = 'table' | 'timeline';
+
+/** Mirrors config.Timeline: how to draw a Request Timeline. */
+export interface TimelineConfig {
+  request?: { source: string; duration: { path: string; unit: 's' | 'ms' } };
+  jobs?: { id: string; name?: string; start: Match; end: Match; failed?: Match };
 }
 
 export interface ConfigSummary {
@@ -60,6 +70,7 @@ export interface ConfigSummary {
   guardrails: { defaultRangeMs: number; confirmRangeOverMs: number; requestSetCap: number };
   queries: SavedQuery[];
   requestIdField: string;
+  timeline?: TimelineConfig;
 }
 
 export interface App {

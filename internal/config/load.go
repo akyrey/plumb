@@ -137,6 +137,7 @@ func applyDefaults(cfg *Config) {
 	if cfg.Guardrails.RequestSetCap == 0 {
 		cfg.Guardrails.RequestSetCap = DefaultRequestSetCap
 	}
+	applyTimelineDefaults(&cfg.Timeline)
 	for name, f := range cfg.CanonicalFields {
 		if f.Type == "" {
 			f.Type = TypeString

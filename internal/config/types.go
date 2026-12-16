@@ -32,6 +32,7 @@ type Config struct {
 	Guardrails      Guardrails                     `yaml:"guardrails"`
 	LogSources      []LogSource                    `yaml:"logSources"`
 	CanonicalFields map[string]CanonicalField      `yaml:"canonicalFields"`
+	Timeline        Timeline                       `yaml:"timeline"`
 
 	// Queries are loaded from queries/*.yaml, keyed by file name (ID).
 	Queries []SavedQuery `yaml:"-"`
@@ -121,6 +122,8 @@ type SavedQuery struct {
 	Params      []Param    `yaml:"params" json:"params,omitempty"`
 	Query       string     `yaml:"query" json:"query"`
 	FollowUps   []FollowUp `yaml:"followUps" json:"followUps,omitempty"`
+	// View is how the query opens: table (default) or timeline.
+	View string `yaml:"view" json:"view,omitempty"`
 }
 
 // Param is a typed {{placeholder}} in a Saved Query. When Field names a

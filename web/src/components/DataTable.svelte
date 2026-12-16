@@ -3,6 +3,7 @@
   // Clicking a value opens the value menu (filter, exclude, group by…);
   // clicking a row selects it so the parent can show its detail.
   import { session } from '../lib/session.svelte';
+  import { parseTimestamp } from '../lib/timeline';
   import { sourceColorClass } from '../lib/sourceColors';
   import { cellValue, columnLayout, gridTemplate, SOURCE, TIMESTAMP, type DisplayRow } from '../lib/results';
 
@@ -48,7 +49,7 @@
       onselect(row.index);
       return;
     }
-    session.menu = { x: e.clientX, y: e.clientY, path: col, value, source: row.source || undefined, row: entries ? undefined : row.raw };
+    session.menu = { x: e.clientX, y: e.clientY, path: col, value, source: row.source || undefined, row: entries ? undefined : row.raw, at: parseTimestamp(row.raw[TIMESTAMP]) };
   }
 </script>
 

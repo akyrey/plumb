@@ -35,6 +35,7 @@ func Validate(cfg *Config) error {
 	validateGuardrails(cfg, &p)
 	validateSources(cfg, &p)
 	validateFields(cfg, &p)
+	validateTimeline(cfg, &p)
 	validateQueries(cfg, &p)
 	if len(p) > 0 {
 		return &ValidationError{Problems: p}
@@ -230,6 +231,7 @@ func validateQueries(cfg *Config, p *problems) {
 				p.add("%s.sources: unknown Log Source %q", where, s)
 			}
 		}
+		validateView(where, q.View, p)
 		validateParams(cfg, where, q, p)
 		for i, fu := range q.FollowUps {
 			fw := fmt.Sprintf("%s.followUps[%d]", where, i)

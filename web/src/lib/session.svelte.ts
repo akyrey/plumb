@@ -57,6 +57,8 @@ export interface MenuTarget {
   source?: string;
   /** The aggregated row clicked, for "show entries" and follow-ups. */
   row?: Row;
+  /** Time of the entry the value came from (epoch ms), for "Open timeline". */
+  at?: number;
 }
 
 export interface Toast {
@@ -282,7 +284,31 @@ class Session {
 
   zoomTo(start: number, end: number) {
     if (end <= start) return;
-    this.update((t) => T.withContext(t, { range: { kind: 'absolute', start, end } }));
+    this.setRange({ kind: 'absolute', start, end });
+  }
+
+  /** The current step's own window when it has one, else the shared Context's. */
+  setRange(range: TimeRange) {
+    this.update((t) => T.withRange(t, range));
+  }
+
+  /** Opens one Request's Timeline around the entry at time `at` (epoch ms). */
+  openTimeline(requestId: string, at: number) {
+    if (!requestId || Number.isNaN(at)) return;
+    this.update((t) => T.openTimeline(t, this.cfg, requestId, at));
+  }
+
+  /** Changes how the current step is shown, without running it again. */
+  setView(patch: T.ViewSettings) {
+    if (!this.trail || !this.tabs) return;
+    const selected = this.selected;
+    this.#setTabs(Tabs.withActiveTrail(this.tabs, T.setStepView(this.trail, patch)));
+    this.selected = selected;
+    history.replaceState(null, '', T.hashFor(this.trail));
+  }
+
+  widenStep() {
+    this.update((t) => T.widenStep(t));
   }
 
   async followUp(fuIndex: number, row: Row) {
@@ -306,17 +332,21 @@ class Session {
     const step = this.step;
     if (!step || !this.trail) return;
     this.busy = 'Collecting the Request Set…';
+    // Keep the window the ids were collected in: resolving a relative range again later would start it late.
+    let scope = this.#scope(false);
     try {
-      const set = await this.#withConfirm((confirmed) =>
-        post<RequestSet>('/api/request-sets', { ...this.#scope(confirmed), input: { ...T.toInput(step), filters } }),
-      );
+      const set = await this.#withConfirm((confirmed) => {
+        scope = { ...scope, confirmed };
+        return post<RequestSet>('/api/request-sets', { ...scope, input: { ...T.toInput(step), filters } });
+      });
       if (!set) return;
       if (!set.ids.length) {
         this.notify('No Requests found for this selection');
         return;
       }
       const info = { count: set.ids.length, total: set.total, saturated: set.saturated };
-      this.update((t) => T.requestSetStep(t, this.cfg, target, set.ids, info, label));
+      const { start, end } = scope;
+      this.update((t) => T.requestSetStep(t, this.cfg, target, set.ids, info, label, { start, end }));
     } catch (err) {
       this.notify(message(err), 'error');
     } finally {
@@ -328,7 +358,7 @@ class Session {
 
   #scope(confirmed: boolean) {
     const ctx = this.trail!.ctx;
-    const { start, end } = resolve(ctx.range);
+    const { start, end } = resolve(T.stepRange(this.trail!));
     return { environment: ctx.env, apps: ctx.apps, start, end, confirmed };
   }
 
@@ -362,7 +392,8 @@ class Session {
   #cacheKey(): string {
     const t = this.trail!;
     const step = T.current(t);
-    const range = t.ctx.range.kind === 'absolute' ? t.ctx.range : { kind: 'relative', ms: span(t.ctx.range) };
+    const r = T.stepRange(t);
+    const range = r.kind === 'absolute' ? r : { kind: 'relative', ms: span(r) };
     return JSON.stringify([t.ctx.env, t.ctx.apps, range, step.text, step.params, step.paramValues, step.sources, step.filters, step.mode, step.limit]);
   }
 

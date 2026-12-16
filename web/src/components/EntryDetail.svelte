@@ -3,7 +3,8 @@
   import { session } from '../lib/session.svelte';
   import { sourceColorClass } from '../lib/sourceColors';
   import { layout } from '../lib/layout.svelte';
-  import type { DisplayRow } from '../lib/results';
+  import { TIMESTAMP, type DisplayRow } from '../lib/results';
+  import { parseTimestamp } from '../lib/timeline';
   import JsonTree from './JsonTree.svelte';
   import Splitter from './Splitter.svelte';
 
@@ -42,7 +43,7 @@
   {#if !entries && onshowentries}
     <button class="primary drill" onclick={() => onshowentries(row)}>Show entries for this row →</button>
   {/if}
-  <JsonTree value={row.entry ?? row.raw} source={row.source || undefined} row={entries ? undefined : row.raw} />
+  <JsonTree value={row.entry ?? row.raw} source={row.source || undefined} row={entries ? undefined : row.raw} at={parseTimestamp(row.raw[TIMESTAMP])} />
 </aside>
 
 <style>

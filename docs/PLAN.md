@@ -179,6 +179,8 @@ All phases are implemented. Deviations from the plan are logged in [DECISIONS.md
 | 7 Live Tail | ✅ | Untranslatable filters listed (D16), 15-minute auto-stop (D24). |
 | 8 Release and onboarding | ✅ | goreleaser plus GitHub Actions, README, starter config with 9 Saved Queries, `--demo` mode (D19). |
 
+Request Timeline (2026-12-16): see [request-timeline-plan.md](request-timeline-plan.md) and ADR 0004.
+
 Not yet verified against real AWS: no credentials were available while building it. See "First run against AWS" below.
 
 ### First run against AWS: checklist

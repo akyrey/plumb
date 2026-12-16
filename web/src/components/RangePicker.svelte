@@ -1,16 +1,18 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
-  import { withContext } from '../lib/trail';
+  import { stepRange } from '../lib/trail';
   import Icon from './Icon.svelte';
   import { PRESETS, describeRange, fromLocalInput, resolve, toLocalInput, type TimeRange } from '../lib/time';
 
   let open = $state(false);
-  const range = $derived(session.trail!.ctx.range);
+  const range = $derived(stepRange(session.trail!));
+  /** The step has its own window (a Timeline), so the picker changes only it. */
+  const ownWindow = $derived(!!session.step?.range);
   let from = $state('');
   let to = $state('');
 
   function set(r: TimeRange) {
-    session.update((t) => withContext(t, { range: r }));
+    session.setRange(r);
     open = false;
   }
 
@@ -41,7 +43,12 @@
       >
     {/each}
   </div>
-  <button onclick={openCustom} title="Custom range" data-testid="range-button">{describeRange(range)} ▾</button>
+  <button
+    onclick={openCustom}
+    class:own={ownWindow}
+    title={ownWindow ? "This step's own window (the Timeline's). Changing it leaves the other steps alone." : 'Custom range'}
+    data-testid="range-button">{ownWindow ? 'Step: ' : ''}{describeRange(range)} ▾</button
+  >
   <button class="ghost icon-btn" title="Re-run (resolves relative ranges to now)" aria-label="Re-run" onclick={() => session.refresh()} data-testid="rerun"
     ><Icon name="refresh" /></button
   >
@@ -67,5 +74,6 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
   }
+  button.own { border-color: var(--accent); }
   .pop label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 </style>

@@ -2,12 +2,31 @@
 // steps. Everything here is pure and immutable; the URL hash holds the
 // encoded Trail so a link reproduces the investigation (Q21).
 
-import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row, SavedQuery } from './types';
+import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row, SavedQuery, StepView } from './types';
 import type { TimeRange } from './time';
+import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } from './timeline';
 import { commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
 
 export const TRAIL_VERSION = 1;
 export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
+/** Every entry of the selected Requests, oldest first, with the log group for the App. */
+export const TIMELINE_TEXT = 'fields @timestamp, @message, @log\n| sort @timestamp asc';
+/** Insights' row limit: a Timeline wants every entry it can get. */
+export const TIMELINE_LIMIT = 10000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** A Timeline window starts this long before the entry it was opened from… */
+export const TIMELINE_BEFORE_MS = 5 * MINUTE_MS;
+/** …and ends this long after it (or after a Request Set's range), so queued Jobs fit. */
+export const TIMELINE_AFTER_MS = 6 * HOUR_MS;
+/** What "Widen" stretches a step's own window to. */
+export const WIDE_WINDOW_MS = 24 * HOUR_MS;
+
+export type TimelineAlign = 'aligned' | 'absolute';
+const VIEWS: readonly StepView[] = ['table', 'timeline'];
+const ALIGNS: readonly TimelineAlign[] = ['aligned', 'absolute'];
+const MIN_LEVELS: readonly number[] = [LEVEL_DEBUG, LEVEL_INFO, LEVEL_WARNING, LEVEL_ERROR];
+const SORT_KEYS: readonly SortKey[] = ['total', 'start', 'http', 'jobs', 'errors'];
 
 export interface TrailContext {
   env: string;
@@ -34,6 +53,16 @@ export interface Step {
   mode: 'query' | 'entries';
   requestSet?: RequestSetInfo;
   limit?: number;
+  /** How results are shown; table when absent (docs/adr/0004). */
+  view?: StepView;
+  /** Timeline: Requests lined up on their own start, or wall-clock time. */
+  align?: TimelineAlign;
+  /** Timeline: order of stacked Requests. */
+  sort?: SortKey;
+  /** Timeline: hide entries below this level rank. */
+  minLevel?: number;
+  /** The step's own time range, overriding the Trail Context's (D36). */
+  range?: TimeRange;
 }
 
 export interface Trail {
@@ -88,7 +117,7 @@ export function withContext(t: Trail, patch: Partial<TrailContext>): Trail {
 }
 
 export function stepFromSaved(q: SavedQuery, paramValues: Record<string, string> = {}): Step {
-  return {
+  const step: Step = {
     id: newId(),
     label: q.name,
     queryId: q.id,
@@ -99,6 +128,7 @@ export function stepFromSaved(q: SavedQuery, paramValues: Record<string, string>
     filters: [],
     mode: 'query',
   };
+  return q.view === 'timeline' ? { ...step, view: 'timeline', limit: TIMELINE_LIMIT } : step;
 }
 
 export function adHocStep(text = DEFAULT_ENTRIES_TEXT): Step {
@@ -256,15 +286,79 @@ export function followUp(t: Trail, target: SavedQuery, bind: Record<string, stri
   return push(t, { ...stepFromSaved(target, values), filters: [...s.filters] });
 }
 
-/** Restrict a target query to a collected Request Set (docs/adr/0003). */
-export function requestSetStep(t: Trail, cfg: ConfigSummary, target: SavedQuery, ids: string[], info: RequestSetInfo, label: string): Trail {
+/**
+ * Restrict a target query to a collected Request Set (docs/adr/0003). A
+ * target that opens as a Timeline gets the set's window, extended so the
+ * Jobs queued near its end still fit.
+ */
+export function requestSetStep(
+  t: Trail,
+  cfg: ConfigSummary,
+  target: SavedQuery,
+  ids: string[],
+  info: RequestSetInfo,
+  label: string,
+  setWindow?: { start: number; end: number },
+): Trail {
   const step = stepFromSaved(target);
+  const range: TimeRange | undefined =
+    step.view === 'timeline' && setWindow ? { kind: 'absolute', start: setWindow.start, end: setWindow.end + TIMELINE_AFTER_MS } : undefined;
   return push(t, {
     ...step,
     label: `${info.count} requests · ${label}`,
     filters: [{ field: cfg.requestIdField, op: 'in', values: ids }],
     requestSet: info,
+    ...(range ? { range } : {}),
   });
+}
+
+// ---------------------------------------------------------------- timeline
+
+/** The time range a step runs over: its own, or the Trail Context's. */
+export function stepRange(t: Trail): TimeRange {
+  return current(t).range ?? t.ctx.range;
+}
+
+/** Open one Request's Timeline around the entry it was picked from. */
+export function openTimeline(t: Trail, cfg: ConfigSummary, requestId: string, at: number): Trail {
+  return push(t, {
+    id: newId(),
+    label: `Timeline · ${requestId}`,
+    text: TIMELINE_TEXT,
+    sources: [],
+    filters: [{ field: cfg.requestIdField, op: 'eq', values: [requestId] }],
+    mode: 'query',
+    view: 'timeline',
+    limit: TIMELINE_LIMIT,
+    range: { kind: 'absolute', start: at - TIMELINE_BEFORE_MS, end: at + TIMELINE_AFTER_MS },
+  });
+}
+
+/** Whether a step selects Requests a Timeline can draw: one Request, or a Request Set. */
+export function timelineEligible(s: Step, cfg: ConfigSummary): boolean {
+  if (s.requestSet) return true;
+  const field = cfg.requestIdField;
+  if (s.filters.some((f) => !f.raw && f.field === field && f.op === 'eq' && f.values.length === 1)) return true;
+  return !!s.params?.some((p) => p.field === field && (s.paramValues?.[p.name] ?? '').trim() !== '');
+}
+
+export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel'>>;
+
+/** Changes how the current step is shown; the same query, so no new step. */
+export function setStepView(t: Trail, patch: ViewSettings): Trail {
+  return replaceCurrent(t, patch);
+}
+
+/** Sets the time range: the current step's own when it has one, else the shared Context's. */
+export function withRange(t: Trail, range: TimeRange): Trail {
+  return current(t).range ? replaceCurrent(t, { range }) : withContext(t, { range });
+}
+
+/** Stretches the current step's own window to a day from its start. */
+export function widenStep(t: Trail): Trail {
+  const r = current(t).range;
+  if (!r || r.kind !== 'absolute') return t;
+  return replaceCurrent(t, { range: { kind: 'absolute', start: r.start, end: Math.max(r.end, r.start + WIDE_WINDOW_MS) } });
 }
 
 // ---------------------------------------------------------------- URL
@@ -304,15 +398,32 @@ function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string');
 }
 
+function isValidRange(r: TimeRange | undefined): boolean {
+  return (
+    !!r &&
+    ((r.kind === 'relative' && Number.isFinite(r.ms) && r.ms > 0) ||
+      (r.kind === 'absolute' && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start))
+  );
+}
+
 function isValidContext(c: unknown): c is TrailContext {
   if (!c || typeof c !== 'object') return false;
   const ctx = c as TrailContext;
-  const r = ctx.range as TimeRange | undefined;
-  const rangeOk =
-    !!r &&
-    ((r.kind === 'relative' && Number.isFinite(r.ms) && r.ms > 0) ||
-      (r.kind === 'absolute' && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start));
-  return typeof ctx.env === 'string' && isStringArray(ctx.apps) && rangeOk;
+  return typeof ctx.env === 'string' && isStringArray(ctx.apps) && isValidRange(ctx.range);
+}
+
+function optionalIn<V>(v: V | undefined, allowed: readonly V[]): boolean {
+  return v === undefined || allowed.includes(v);
+}
+
+function isValidView(x: Step): boolean {
+  return (
+    optionalIn(x.view, VIEWS) &&
+    optionalIn(x.align, ALIGNS) &&
+    optionalIn(x.sort, SORT_KEYS) &&
+    optionalIn(x.minLevel, MIN_LEVELS) &&
+    (x.range === undefined || isValidRange(x.range))
+  );
 }
 
 function isValidFilter(f: unknown): f is Filter {
@@ -332,7 +443,8 @@ function isValidStep(s: unknown): s is Step {
     isStringArray(x.sources) &&
     Array.isArray(x.filters) &&
     x.filters.every(isValidFilter) &&
-    (x.mode === 'query' || x.mode === 'entries')
+    (x.mode === 'query' || x.mode === 'entries') &&
+    isValidView(x)
   );
 }
 
