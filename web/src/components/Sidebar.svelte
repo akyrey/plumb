@@ -41,7 +41,7 @@
       session.notify('This Trail could not be read (saved by an older version?)', 'error');
       return;
     }
-    session.setTrail(t, { push: true });
+    session.openTrail(t);
   }
 
   async function saveTrail() {

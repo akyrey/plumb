@@ -4,6 +4,7 @@
   import Header from './components/Header.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import Breadcrumbs from './components/Breadcrumbs.svelte';
+  import TabBar from './components/TabBar.svelte';
   import StepEditor from './components/StepEditor.svelte';
   import Histogram from './components/Histogram.svelte';
   import Results from './components/Results.svelte';
@@ -83,6 +84,7 @@
       {/if}
       <main>
         {#if session.trail}
+          <TabBar />
           <Breadcrumbs />
           <div class="slot" bind:this={editorEl}><StepEditor /></div>
           {#if !layout.collapsed('editor')}

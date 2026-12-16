@@ -245,9 +245,50 @@ test('starts a fresh query and closes steps of the Trail', async ({ page }) => {
   await expect(crumbs.first()).toHaveClass(/active/);
   await expect(crumbs.first()).toHaveText('Application errors');
 
-  // New query starts over with an empty ad-hoc query.
+  // New query opens an empty ad-hoc query in a new tab.
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  const before = await tabs.count();
   await page.getByTestId('new-query').click();
+  await expect(tabs).toHaveCount(before + 1);
   await expect(crumbs).toHaveCount(1);
   await expect(crumbs.first()).toHaveText('Ad-hoc query');
   await expect(page.getByTestId('query-text')).toHaveValue('sort @timestamp desc');
+});
+
+test('keeps each query in its own tab and switches between them', async ({ page }) => {
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  const crumbs = page.getByTestId('trail').getByTestId('crumb');
+
+  await openSaved(page, 'Application errors');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  await page.getByTestId('detail').getByRole('button', { name: /"WEB"|"TASK"/ }).first().click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(crumbs).toHaveCount(2);
+
+  // Another Saved Query opens next to it instead of replacing it.
+  await openSaved(page, 'Server errors by endpoint');
+  await expect(tabs.filter({ hasText: 'Application errors' })).toHaveCount(1);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Server errors by endpoint');
+  await expect(crumbs).toHaveCount(1);
+
+  // Switching back restores the whole Trail of that tab.
+  await tabs.filter({ hasText: 'Application errors' }).click();
+  await expect(crumbs).toHaveCount(2);
+  await expect(crumbs.first()).toHaveText('Application errors');
+  await expect(crumbs.nth(1)).toHaveClass(/active/);
+
+  // The tabs survive a reload.
+  const count = await tabs.count();
+  await page.reload();
+  await expect(tabs).toHaveCount(count);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Application errors');
+
+  // Closing a tab shows the one before it; closing the last step of a tab closes the tab.
+  await page.getByRole('button', { name: 'Close Server errors by endpoint' }).click();
+  await expect(tabs).toHaveCount(count - 1);
+  await crumbs.nth(1).click({ button: 'middle' });
+  await crumbs.first().click({ button: 'middle' });
+  await expect(tabs).toHaveCount(count - 2);
+  await expect(tabs.filter({ hasText: 'Application errors' })).toHaveCount(0);
 });

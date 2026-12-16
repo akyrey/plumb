@@ -85,8 +85,9 @@ make build         # → bin/plumb (UI embedded)
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
 | Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
-| Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. |
-| Start over | **+ New query** (left of the Trail) opens an empty ad-hoc query. It keeps the Environment, Apps and time range. |
+| Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. Closing a tab's last step closes the tab. |
+| Work on several queries | Each Saved Query you click opens in its own **tab** above the Trail, so the one you were on keeps its steps. Click a tab to switch back, **✕** or middle-click to close it. Opening something from *History* or *Trails* also opens a tab. Each tab keeps its own Environment, Apps and time range, and the tabs are remembered in this browser. |
+| Start over | **+** (right of the tabs) opens an empty ad-hoc query in a new tab. It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
 | Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a value to filter on it, or a row to see the whole entry. |

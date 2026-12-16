@@ -6,12 +6,30 @@ import { ApiError, del, get, post, put } from './api';
 import type { Bootstrap, Filter, QueryResult, QueryStats, RequestSet, Row, RunResponse, SavedQuery } from './types';
 import { resolve, span, type TimeRange } from './time';
 import * as T from './trail';
+import * as Tabs from './tabs';
 
 const POLL_START_MS = 500;
 const POLL_MAX_MS = 2000;
 const CACHE_SIZE = 30;
 export const DEFAULT_LIMIT = 1000;
 export const MAX_LIMIT = 10000;
+const TABS_STORAGE_KEY = 'plumb.tabs.v1';
+
+function loadTabs(): Tabs.Tabs | null {
+  try {
+    return Tabs.parseTabs(localStorage.getItem(TABS_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function storeTabs(t: Tabs.Tabs) {
+  try {
+    localStorage.setItem(TABS_STORAGE_KEY, Tabs.serializeTabs(t));
+  } catch {
+    // Storage full or disabled: the tabs still work until the page reloads.
+  }
+}
 
 export type RunPhase = 'idle' | 'starting' | 'running' | 'done' | 'error' | 'cancelled';
 
@@ -56,7 +74,8 @@ function message(err: unknown): string {
 class Session {
   boot = $state<Bootstrap | null>(null);
   bootError = $state('');
-  trail = $state<T.Trail | null>(null);
+  /** The open tabs, each with its own Trail; null until a Trail exists. */
+  tabs = $state<Tabs.Tabs | null>(null);
   run = $state<RunState>(emptyRun());
   histogram = $state<RunState>(emptyRun());
   menu = $state<MenuTarget | null>(null);
@@ -77,6 +96,11 @@ class Session {
 
   get cfg() {
     return this.boot!.config;
+  }
+
+  /** The active tab's Trail. */
+  get trail(): T.Trail | null {
+    return this.tabs ? Tabs.activeTab(this.tabs).trail : null;
   }
 
   get step(): T.Step | null {
@@ -134,23 +158,72 @@ class Session {
     return T.newTrail({ env: env.name, apps: [], range }, T.adHocStep());
   }
 
+  /**
+   * Shows the Trail in the URL: in the tab that holds it (back and forward
+   * move between tabs too), else in a new tab. Without one in the URL, the
+   * tabs from the last visit, or a default Trail.
+   */
   #fromLocation() {
-    const t = T.trailFromHash(location.hash) ?? this.#defaultTrail();
-    if (!t) return;
-    this.trail = t;
+    const base = this.tabs ?? loadTabs();
+    const fromUrl = T.trailFromHash(location.hash);
+    let next: Tabs.Tabs | null = base;
+    if (fromUrl && base) {
+      const id = Tabs.tabFor(base, fromUrl);
+      next = id ? Tabs.withActiveTrail(Tabs.switchTab(base, id), fromUrl) : Tabs.openTab(base, fromUrl);
+    } else if (!base) {
+      const t = fromUrl ?? this.#defaultTrail();
+      next = t ? Tabs.singleTab(t) : null;
+    }
+    if (!next) return;
+    this.#setTabs(next);
+    history.replaceState(null, '', T.hashFor(this.trail!));
     this.#execute(false);
+  }
+
+  #setTabs(t: Tabs.Tabs) {
+    this.tabs = t;
+    this.selected = null;
+    storeTabs(t);
+  }
+
+  /** Shows the active tab's Trail in the URL (push = new history entry) and runs it. */
+  #show(opts: { push?: boolean; force?: boolean }) {
+    const url = T.hashFor(this.trail!);
+    if (opts.push) history.pushState(null, '', url);
+    else history.replaceState(null, '', url);
+    this.#execute(!!opts.force);
   }
 
   // ------------------------------------------------------------ trail
 
-  /** Applies a Trail change: updates the URL (push = new history entry) and runs. */
+  /** Applies a change to the active tab's Trail: updates the URL (push = new history entry) and runs. */
   setTrail(t: T.Trail, opts: { push?: boolean; force?: boolean } = {}) {
-    this.trail = t;
-    this.selected = null;
-    const url = T.hashFor(t);
-    if (opts.push) history.pushState(null, '', url);
-    else history.replaceState(null, '', url);
-    this.#execute(!!opts.force);
+    this.#setTabs(this.tabs ? Tabs.withActiveTrail(this.tabs, t) : Tabs.singleTab(t));
+    this.#show(opts);
+  }
+
+  /** Opens a Trail in a new tab next to the active one, keeping the others. */
+  openTrail(t: T.Trail) {
+    this.#setTabs(this.tabs ? Tabs.openTab(this.tabs, t) : Tabs.singleTab(t));
+    this.#show({ push: true });
+  }
+
+  switchTab(id: string) {
+    if (!this.tabs || id === this.tabs.active) return;
+    this.#setTabs(Tabs.switchTab(this.tabs, id));
+    this.#show({ push: true });
+  }
+
+  /** Closes a tab; closing the last one leaves an empty ad-hoc query. */
+  closeTab(id: string = this.tabs?.active ?? '') {
+    if (!this.tabs) return;
+    const next = Tabs.closeTab(this.tabs, id);
+    if (next) {
+      this.#setTabs(next);
+      this.#show({ push: true });
+      return;
+    }
+    this.setTrail(T.newTrail(this.trail!.ctx, T.adHocStep()), { push: true });
   }
 
   update(fn: (t: T.Trail) => T.Trail, opts: { push?: boolean; force?: boolean } = { push: true }) {
@@ -158,23 +231,24 @@ class Session {
     this.setTrail(fn(this.trail), opts);
   }
 
+  /** Opens a Saved Query in a new tab, keeping Environment, Apps and range. */
   startFromSaved(q: SavedQuery, paramValues: Record<string, string> = {}) {
     if (!this.trail) return;
-    this.setTrail(T.newTrail(this.trail.ctx, T.stepFromSaved(q, paramValues)), { push: true });
+    this.openTrail(T.newTrail(this.trail.ctx, T.stepFromSaved(q, paramValues)));
   }
 
-  /** Starts a fresh Trail with an empty ad-hoc query, keeping Environment, Apps and range. */
+  /** Opens an empty ad-hoc query in a new tab, keeping Environment, Apps and range. */
   newQuery() {
     if (!this.trail) return;
-    this.setTrail(T.newTrail(this.trail.ctx, T.adHocStep()), { push: true });
+    this.openTrail(T.newTrail(this.trail.ctx, T.adHocStep()));
   }
 
-  /** Closes a step of the Trail (the current one by default); closing the last one starts fresh. */
+  /** Closes a step of the Trail (the current one by default); closing its last step closes the tab. */
   closeStep(index: number = this.trail?.cursor ?? 0) {
     if (!this.trail) return;
     const next = T.closeStep(this.trail, index);
     if (next) this.setTrail(next, { push: true });
-    else this.newQuery();
+    else this.closeTab();
   }
 
   refresh() {
