@@ -3,6 +3,7 @@
   // Clicking a value opens the value menu (filter, exclude, group by…);
   // clicking a row selects it so the parent can show its detail.
   import { session } from '../lib/session.svelte';
+  import { sourceColorClass } from '../lib/sourceColors';
   import { cellValue, columnLayout, gridTemplate, SOURCE, TIMESTAMP, type DisplayRow } from '../lib/results';
 
   const ROW_HEIGHT = 26;
@@ -80,7 +81,7 @@
           {@const v = cellValue(row, col)}
           <div class="cell" class:mono={col !== SOURCE} class:num={colLayout[c]?.numeric} title={v}>
             {#if col === SOURCE}
-              <span class="src src-{row.source || 'other'}">{row.source || '—'}</span>
+              <span class="src {sourceColorClass(session.cfg.sources, row.source)}">{row.source || '—'}</span>
             {:else}
               <button class="val" onclick={(e) => openMenu(e, row, col)}><span>{v}</span></button>
             {/if}

@@ -47,7 +47,7 @@
   .crumb { border-radius: 999px; padding: 2px 10px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crumb.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .crumb.ahead { opacity: 0.55; border-style: dashed; }
-  .crumb.rs:not(.active) { border-color: var(--src-usage); }
+  .crumb.rs:not(.active) { border-color: var(--violet); }
   .sep { color: var(--muted); }
   .spacer { flex: 1; }
 </style>

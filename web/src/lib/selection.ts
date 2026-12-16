@@ -6,7 +6,7 @@ export interface PickerItem {
   label: string;
   /** A second line under the label, e.g. the log group. */
   detail?: string;
-  /** Extra class for the label, e.g. src-access for the source color. */
+  /** Extra class for the label, e.g. src-c1 for the source color. */
   cls?: string;
 }
 

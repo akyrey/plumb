@@ -9,6 +9,7 @@
   import CollapseButton from './CollapseButton.svelte';
   import MultiPicker from './MultiPicker.svelte';
   import { isChecked } from '../lib/selection';
+  import { sourceColorClass } from '../lib/sourceColors';
   import { layout } from '../lib/layout.svelte';
 
   const MAX_EVENTS = 2000;
@@ -28,7 +29,7 @@
   let sampled = $state(false);
   // Log Sources to show; empty shows all. Entries no Log Source matches always show.
   let shownSources = $state<string[]>([]);
-  const sourceItems = $derived(session.cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: `src-${s.name}` })));
+  const sourceItems = $derived(session.cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: sourceColorClass(session.cfg.sources, s.name) })));
 
   function showSources(next: string[]) {
     shownSources = next;

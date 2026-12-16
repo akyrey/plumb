@@ -12,9 +12,16 @@
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --ok: #15803d;
-  --src-access: #0891b2;
-  --src-usage: #7c3aed;
-  --src-application: #ea580c;
+  --violet: #7c3aed;
+  /* Log Source colors, given out in plumb.yaml order (lib/sourceColors.ts). */
+  --src-1: #0891b2;
+  --src-2: #7c3aed;
+  --src-3: #ea580c;
+  --src-4: #16a34a;
+  --src-5: #db2777;
+  --src-6: #ca8a04;
+  --src-7: #4f46e5;
+  --src-8: #0d9488;
   --src-other: #64748b;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
   --radius: 6px;
@@ -35,6 +42,16 @@
     --warn: #f59e0b;
     --warn-soft: #3a2a0a;
     --ok: #34d399;
+    --violet: #a78bfa;
+    --src-1: #22d3ee;
+    --src-2: #a78bfa;
+    --src-3: #fb923c;
+    --src-4: #4ade80;
+    --src-5: #f472b6;
+    --src-6: #facc15;
+    --src-7: #818cf8;
+    --src-8: #2dd4bf;
+    --src-other: #94a3b8;
     color-scheme: dark;
   }
 }
@@ -74,9 +91,14 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
   padding: 1px 8px; background: var(--panel-2); font-size: 12px; white-space: nowrap;
 }
 .src { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
-.src-access { color: var(--src-access); }
-.src-usage { color: var(--src-usage); }
-.src-application { color: var(--src-application); }
+.src-c1 { color: var(--src-1); }
+.src-c2 { color: var(--src-2); }
+.src-c3 { color: var(--src-3); }
+.src-c4 { color: var(--src-4); }
+.src-c5 { color: var(--src-5); }
+.src-c6 { color: var(--src-6); }
+.src-c7 { color: var(--src-7); }
+.src-c8 { color: var(--src-8); }
 .src-other { color: var(--src-other); }
 .err-box { border: 1px solid var(--danger); background: var(--danger-soft); border-radius: var(--radius); padding: 10px 12px; }
 .warn-box { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius); padding: 8px 12px; }

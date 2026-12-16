@@ -9,6 +9,7 @@
   import SaveQueryDialog from './SaveQueryDialog.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import MultiPicker from './MultiPicker.svelte';
+  import { sourceColorClass } from '../lib/sourceColors';
   import { layout } from '../lib/layout.svelte';
 
   const step = $derived(session.step!);
@@ -62,7 +63,7 @@
     }
   }
 
-  const sourceItems = $derived(cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: `src-${s.name}` })));
+  const sourceItems = $derived(cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: sourceColorClass(cfg.sources, s.name) })));
 
   function setSources(sources: string[]) {
     session.update((t) => replaceCurrent(t, { sources }), { push: false });
@@ -238,7 +239,7 @@
   .label { width: 56px; font-size: 12px; }
   .filter.neq { border-color: var(--danger); }
   .x { padding: 0 2px; font-size: 10px; }
-  .rs { border-color: var(--src-usage); }
+  .rs { border-color: var(--violet); }
   .rs.warn { background: var(--warn-soft); border-color: var(--warn); }
   .params { align-items: flex-start; }
   .param { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }

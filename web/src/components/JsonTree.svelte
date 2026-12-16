@@ -71,5 +71,5 @@
   .leaf:hover { text-decoration: underline; }
   .t-string { color: var(--ok); }
   .t-number { color: var(--accent); }
-  .t-boolean, .t-null { color: var(--src-usage); }
+  .t-boolean, .t-null { color: var(--violet); }
 </style>
