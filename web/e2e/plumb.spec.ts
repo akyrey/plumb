@@ -150,6 +150,46 @@ test('adds, hides and removes Environments in the team config', async ({ page })
   await expect(dialog.getByLabel('Label of qa')).toHaveCount(0);
 });
 
+test('adds, edits and removes Log Sources in the team config', async ({ page }) => {
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('open-team-config').click();
+  const dialog = page.getByTestId('team-config');
+  const newSource = dialog.getByTestId('cfg-source-new');
+
+  await newSource.fill('usage');
+  await dialog.getByTestId('cfg-source-add').click();
+  await expect(dialog.getByTestId('cfg-source-problem')).toContainText('already a Log Source');
+
+  await newSource.fill('jobs');
+  await newSource.press('Enter');
+  await dialog.getByTestId('cfg-save').click();
+  await expect(dialog.getByTestId('cfg-problems')).toContainText('jobs: every condition needs a field.');
+
+  await dialog.getByLabel('Field of condition 1 of jobs').fill('job_id');
+  await dialog.getByLabel('Test of condition 1 of jobs').selectOption('present');
+  await dialog.getByLabel('Label of jobs').fill('Jobs');
+  await dialog.getByLabel('Label of usage').fill('Usage (e2e)');
+  await dialog.getByTestId('cfg-save').click();
+  await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
+
+  await dialog.getByTestId('cfg-tab-file').click();
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/- name: jobs\n\s+label: Jobs\n\s+match:\n\s+present: \[job_id\]/);
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/label: Usage \(e2e\)/);
+  await dialog.getByTestId('cfg-tab-settings').click();
+
+  // Canonical Fields still map usage: the server refuses to drop it.
+  await dialog.getByRole('button', { name: 'Remove usage' }).click();
+  await dialog.getByTestId('cfg-save').click();
+  await expect(dialog.getByTestId('cfg-save-error')).toContainText('unknown Log Source "usage"');
+
+  await dialog.getByTestId('cfg-tab-settings').click(); // reload from the file
+  await dialog.getByRole('button', { name: 'Remove jobs' }).click();
+  await dialog.getByLabel('Label of usage').fill('Usage');
+  await dialog.getByTestId('cfg-save').click();
+  await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
+  await expect(dialog.getByLabel('Label of jobs')).toHaveCount(0);
+});
+
 test('saves the current query as a Saved Query', async ({ page }) => {
   await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();

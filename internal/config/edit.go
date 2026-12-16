@@ -18,7 +18,7 @@ import (
 
 // Editing plumb.yaml from the UI. The settings form changes a few top-level
 // keys in place, through yaml.v3's node tree, so the team's comments and the
-// keys the form does not show (logSources, canonicalFields, sso) survive.
+// keys the form does not show (canonicalFields, sso) survive.
 // plumb never runs git: committing the change is left to the user.
 
 // ErrStale means plumb.yaml changed since the editor read it.
@@ -31,6 +31,8 @@ type Settings struct {
 	Guardrails      GuardrailSettings              `json:"guardrails"`
 	Environments    map[string]EnvironmentOverride `json:"environments"`
 	Apps            map[string]AppOverride         `json:"apps"`
+	// LogSources replaces the logSources list when not nil; nil leaves it as is.
+	LogSources []LogSource `json:"logSources"`
 }
 
 // GuardrailSettings are Guardrails with durations as text ("1h", "7d").
@@ -60,6 +62,7 @@ func SettingsOf(cfg *Config) Settings {
 		},
 		Environments: envs,
 		Apps:         apps,
+		LogSources:   cloneLogSources(cfg.LogSources),
 	}
 }
 
@@ -161,6 +164,7 @@ func ApplySettings(data []byte, s Settings) ([]byte, error) {
 	// settings stays (as name: {}); an App entry without settings goes.
 	setOverrides(root, "environments", s.Environments, envFields, keepEmpty)
 	setOverrides(root, "apps", s.Apps, appFields, dropEmpty)
+	setLogSources(root, s.LogSources)
 
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)

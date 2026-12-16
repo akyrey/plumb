@@ -23,7 +23,7 @@
 
 <div class="file">
   <p class="muted small">
-    Everything else (Log Sources, Canonical Fields, sso) lives here. plumb checks the file like <code>plumb validate</code> before saving.
+    Everything else (Canonical Fields, sso) lives here. plumb checks the file like <code>plumb validate</code> before saving.
   </p>
   <textarea class="mono" bind:value={text} onkeydown={onKey} spellcheck="false" aria-label="plumb.yaml" data-testid="cfg-file"></textarea>
   <div class="buttons">

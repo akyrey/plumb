@@ -279,3 +279,105 @@ func TestApplySettingsKeepsLayout(t *testing.T) {
 		t.Errorf("layout changed:\n--- got\n%s\n--- want\n%s", out, want)
 	}
 }
+
+const sourcesMain = `logGroupPattern: "/{env}/services/{app}"
+
+logSources:
+  # web server first
+  - name: access
+    label: Access
+    match:
+      prefix: { logger: "http.log.access" } # access log
+    defaultColumns: [status, duration]
+  - name: usage
+    match:
+      equals: { type: "api_usage" }
+
+canonicalFields:
+  status:
+    type: int
+    paths:
+      access: status
+`
+
+func TestApplySettingsLeavesLogSourcesAloneWhenNil(t *testing.T) {
+	s := editableSettings() // LogSources is nil: an older client
+	out, err := ApplySettings([]byte(sourcesMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	if !strings.Contains(string(out), `{logger: "http.log.access"} # access log`) {
+		t.Errorf("logSources changed:\n%s", out)
+	}
+}
+
+func TestApplySettingsEditsLogSources(t *testing.T) {
+	s := editableSettings()
+	s.LogSources = []LogSource{
+		{Name: "usage", Label: "Usage", Match: Match{Equals: map[string]string{"type": "api_usage"}}},
+		{Name: "access", Label: "Web", Match: Match{Prefix: map[string]string{"logger": "http.log.access"}}, DefaultColumns: []string{"status"}},
+		{Name: "jobs", Match: Match{Present: []string{"job_id"}, Equals: map[string]string{"queue": "default"}}},
+	}
+	out, err := ApplySettings([]byte(sourcesMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	cfg, err := parseMain("plumb.yaml", out)
+	if err != nil {
+		t.Fatalf("result does not parse: %v\n%s", err, out)
+	}
+	if got := cfg.SourceNames(); strings.Join(got, ",") != "usage,access,jobs" {
+		t.Errorf("order = %v", got)
+	}
+	jobs, _ := cfg.Source("jobs")
+	if jobs.Match.Present[0] != "job_id" || jobs.Match.Equals["queue"] != "default" || jobs.Label != "" {
+		t.Errorf("jobs = %+v", jobs)
+	}
+	access, _ := cfg.Source("access")
+	if access.Label != "Web" || len(access.DefaultColumns) != 1 {
+		t.Errorf("access = %+v", access)
+	}
+	text := string(out)
+	for _, kept := range []string{"# web server first", `{logger: "http.log.access"} # access log`, "canonicalFields:"} {
+		if !strings.Contains(text, kept) {
+			t.Errorf("lost %q:\n%s", kept, text)
+		}
+	}
+}
+
+func TestApplySettingsRemovesLogSources(t *testing.T) {
+	s := editableSettings()
+	s.LogSources = []LogSource{{Name: "access", Match: Match{Prefix: map[string]string{"logger": "http.log.access"}}}}
+	out, err := ApplySettings([]byte(sourcesMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	cfg, err := parseMain("plumb.yaml", out)
+	if err != nil {
+		t.Fatalf("result does not parse: %v\n%s", err, out)
+	}
+	if got := cfg.SourceNames(); len(got) != 1 || got[0] != "access" {
+		t.Errorf("sources = %v", got)
+	}
+	if access, _ := cfg.Source("access"); access.Label != "" || access.DefaultColumns != nil {
+		t.Errorf("cleared fields stayed: %+v", access)
+	}
+}
+
+func TestSaveMainRejectsRemovingAReferencedLogSource(t *testing.T) {
+	dir := copyExample(t)
+	data, _ := ReadMain(dir)
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := SettingsOf(cfg)
+	s.LogSources = s.LogSources[:1] // canonicalFields still map usage and application
+	next, err := ApplySettings(data, s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	if _, err := SaveMain(dir, Version(data), next); err == nil || !strings.Contains(err.Error(), "unknown Log Source") {
+		t.Fatalf("err = %v, want unknown Log Source", err)
+	}
+}

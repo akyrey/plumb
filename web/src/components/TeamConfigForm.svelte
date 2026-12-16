@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { draftOf, draftsProblems, logSourceOf, type SourceDraft } from '../lib/logSources';
   import { session } from '../lib/session.svelte';
+  import LogSourcesEditor from './LogSourcesEditor.svelte';
   import {
     appNames,
     environmentNameProblem,
@@ -22,13 +24,17 @@
   // A copy the form edits; the parent remounts the form after a save.
   // svelte-ignore state_referenced_locally
   let s = $state<TeamSettings>($state.snapshot(initial));
+  // svelte-ignore state_referenced_locally
+  let sources = $state<SourceDraft[]>((initial.logSources ?? []).map((src) => draftOf(src, true)));
   let tried = $state(false);
 
   const catalog = $derived(session.boot?.catalog);
   const envs = $derived(environmentNames(catalog, s));
   const apps = $derived(appNames(catalog, s));
-  const problems = $derived(settingsProblems(s));
-  const changed = $derived(JSON.stringify(s) !== JSON.stringify($state.snapshot(initial)));
+  // An older server sends no Log Sources: leave them alone then.
+  const next = $derived<TeamSettings>({ ...s, logSources: initial.logSources ? sources.map(logSourceOf) : null });
+  const problems = $derived([...settingsProblems(s), ...(initial.logSources ? draftsProblems(sources) : [])]);
+  const changed = $derived(JSON.stringify(next) !== JSON.stringify($state.snapshot(initial)));
   const found = $derived(new Set(catalog?.environments.map((e) => e.name) ?? []));
 
   let newEnv = $state('');
@@ -60,7 +66,7 @@
     e.preventDefault();
     tried = true;
     if (problems.length) return;
-    onsave($state.snapshot(s));
+    onsave($state.snapshot(next));
   }
 </script>
 
@@ -155,6 +161,13 @@
       <p class="muted small">No Apps found yet: sign in to AWS to list them.</p>
     {/if}
   </fieldset>
+
+  {#if initial.logSources}
+    <fieldset>
+      <legend>Log Sources</legend>
+      <LogSourcesEditor drafts={sources} onchange={(d) => (sources = d)} />
+    </fieldset>
+  {/if}
 
   {#if tried && problems.length}
     <div class="err-box" data-testid="cfg-problems"><ul>{#each problems as p (p)}<li>{p}</li>{/each}</ul></div>

@@ -17,6 +17,7 @@ const settings = (): TeamSettings => ({
   guardrails: { defaultRange: '1h', confirmRangeOver: '7d', requestSetCap: 200 },
   environments: { production: { danger: true, order: 2 }, legacy: { label: 'Old' } },
   apps: { 'internal-tool': { hidden: true } },
+  logSources: [{ name: 'access', match: { present: ['status'] } }],
 });
 
 const app = (name: string) => ({ name, label: name, logGroup: '', arn: '' });

@@ -1,6 +1,7 @@
 // Editing the team config (plumb.yaml) from the UI: the shapes the server
 // exchanges and the pure helpers behind the settings form.
 
+import type { LogSource } from './logSources';
 import type { Catalog } from './types';
 
 export interface EnvironmentOverride {
@@ -22,6 +23,8 @@ export interface TeamSettings {
   guardrails: { defaultRange: string; confirmRangeOver: string; requestSetCap: number };
   environments: Record<string, EnvironmentOverride> | null;
   apps: Record<string, AppOverride> | null;
+  /** In order: an entry gets the first Log Source whose conditions all hold. */
+  logSources: LogSource[] | null;
 }
 
 export interface TeamSettingsView {
