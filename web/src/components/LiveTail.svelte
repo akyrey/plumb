@@ -7,6 +7,8 @@
   import DataTable from './DataTable.svelte';
   import EntryDetail from './EntryDetail.svelte';
   import CollapseButton from './CollapseButton.svelte';
+  import MultiPicker from './MultiPicker.svelte';
+  import { isChecked } from '../lib/selection';
   import { layout } from '../lib/layout.svelte';
 
   const MAX_EVENTS = 2000;
@@ -24,7 +26,13 @@
   let error = $state('');
   let status = $state<'connecting' | 'live' | 'stopped'>('connecting');
   let sampled = $state(false);
-  let hidden = $state<Record<string, boolean>>({});
+  // Log Sources to show; empty shows all. Entries no Log Source matches always show.
+  let shownSources = $state<string[]>([]);
+  const sourceItems = $derived(session.cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: `src-${s.name}` })));
+
+  function showSources(next: string[]) {
+    shownSources = next;
+  }
   /** Key of the selected event: indexes shift as new events arrive on top. */
   let selectedKey = $state<number | null>(null);
   let source: EventSource | null = null;
@@ -37,7 +45,7 @@
     return { environment: t.ctx.env, apps: t.ctx.apps, sources: s.sources, filters: s.filters, text: s.text };
   });
   const specKey = $derived(JSON.stringify(spec));
-  const visible = $derived(events.filter((e) => !hidden[e.source ?? 'other']));
+  const visible = $derived(events.filter((e) => !e.source || e.source === 'other' || isChecked(shownSources, e.source)));
   const rows = $derived(tailRows(visible));
   const columns = $derived(entryColumns(session.cfg, rows));
   const selectedIndex = $derived(selectedKey === null ? -1 : visible.findIndex((e) => e.key === selectedKey));
@@ -109,9 +117,7 @@
     <span class="muted">{visible.length} shown{pending.length ? ` · ${pending.length} waiting` : ''}</span>
     {#if sampled}<span class="warn">sampled by CloudWatch (high volume)</span>{/if}
     <span class="spacer"></span>
-    {#each session.cfg.sources as s (s.name)}
-      <label class="chip"><input type="checkbox" checked={!hidden[s.name]} onchange={() => (hidden[s.name] = !hidden[s.name])} /> {s.label ?? s.name}</label>
-    {/each}
+    <MultiPicker items={sourceItems} selected={shownSources} noun="sources" onchange={showSources} align="right" testid="tail-sources" />
     {#if status === 'stopped'}
       <button onclick={() => start(spec)}>Restart</button>
     {:else}

@@ -190,6 +190,28 @@ test('adds, edits and removes Log Sources in the team config', async ({ page }) 
   await expect(dialog.getByLabel('Label of jobs')).toHaveCount(0);
 });
 
+test('picks Log Sources from a dropdown in the query editor and Live Tail', async ({ page }) => {
+  const button = page.getByTestId('sources-button');
+  await expect(button).toHaveText(/All sources \(3\)/);
+  await button.click();
+  const list = page.getByTestId('sources-list');
+  await list.getByRole('checkbox', { name: 'Access' }).uncheck();
+  await expect(button).toHaveText(/Usage, Application/);
+  await list.getByRole('checkbox', { name: 'Access' }).check();
+  await expect(button).toHaveText(/All sources/);
+  await list.getByRole('button', { name: 'Show only Usage' }).click();
+  await expect(list).toBeHidden();
+  await expect(button).toHaveText(/^Usage/);
+
+  await page.getByTestId('tail-toggle').click();
+  const tail = page.getByTestId('live-tail');
+  await tail.getByTestId('tail-sources-button').click();
+  await page.getByTestId('tail-sources-list').getByRole('checkbox', { name: 'Application' }).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tail-sources-list')).toBeHidden();
+  await expect(tail.getByTestId('tail-sources-button')).toHaveText(/Access, Usage/);
+});
+
 test('saves the current query as a Saved Query', async ({ page }) => {
   await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();

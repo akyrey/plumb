@@ -8,6 +8,7 @@
   import type { Param, RunResponse } from '../lib/types';
   import SaveQueryDialog from './SaveQueryDialog.svelte';
   import CollapseButton from './CollapseButton.svelte';
+  import MultiPicker from './MultiPicker.svelte';
   import { layout } from '../lib/layout.svelte';
 
   const step = $derived(session.step!);
@@ -61,13 +62,10 @@
     }
   }
 
-  function toggleSource(name: string) {
-    const all = cfg.sources.map((s) => s.name);
-    const current = step.sources.length ? step.sources : all;
-    let next = current.includes(name) ? current.filter((s) => s !== name) : [...current, name];
-    if (next.length === all.length) next = [];
-    if (next.length === 0 && current.length === 1) return;
-    session.update((t) => replaceCurrent(t, { sources: next }), { push: false });
+  const sourceItems = $derived(cfg.sources.map((s) => ({ name: s.name, label: s.label ?? s.name, cls: `src-${s.name}` })));
+
+  function setSources(sources: string[]) {
+    session.update((t) => replaceCurrent(t, { sources }), { push: false });
   }
 
   function setLimit(limit: number) {
@@ -131,13 +129,7 @@
 
   <div class="row">
     <span class="muted label">Sources</span>
-    {#each cfg.sources as src (src.name)}
-      <button
-        class="chip src-toggle src-{src.name}"
-        class:off={step.sources.length > 0 && !step.sources.includes(src.name)}
-        onclick={() => toggleSource(src.name)}>{src.label ?? src.name}</button
-      >
-    {/each}
+    <MultiPicker items={sourceItems} selected={step.sources} noun="sources" onchange={setSources} testid="sources" />
   </div>
 
   {#if step.filters.length || step.requestSet}
@@ -244,8 +236,6 @@
   .desc { font-size: 12px; }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .label { width: 56px; font-size: 12px; }
-  .src-toggle { cursor: pointer; font-weight: 600; }
-  .src-toggle.off { opacity: 0.4; text-decoration: line-through; }
   .filter.neq { border-color: var(--danger); }
   .x { padding: 0 2px; font-size: 10px; }
   .rs { border-color: var(--src-usage); }
