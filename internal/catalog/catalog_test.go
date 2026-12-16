@@ -46,6 +46,7 @@ func testCfg() *config.Config {
 		Environments: map[string]config.EnvironmentOverride{
 			"staging":    {Order: 1},
 			"production": {Order: 2, Danger: true, Label: "Production"},
+			"sandbox":    {Hidden: true},
 		},
 	}
 }
@@ -53,7 +54,7 @@ func testCfg() *config.Config {
 func TestDiscover(t *testing.T) {
 	f := &fakeLister{pages: [][]string{
 		{"/production/services/orders-api", "/production/services/payments-api", "/aws/lambda/x"},
-		{"/staging/services/auth-api", "/staging/services/secret", "/staging/services/a/b"},
+		{"/staging/services/auth-api", "/staging/services/secret", "/staging/services/a/b", "/sandbox/services/orders-api"},
 	}}
 	cat, err := Discover(context.Background(), f, testCfg())
 	if err != nil {
@@ -63,7 +64,7 @@ func TestDiscover(t *testing.T) {
 		t.Errorf("prefix = %q", f.gotPrefix)
 	}
 	if len(cat.Environments) != 2 || cat.Environments[0].Name != "staging" {
-		t.Fatalf("envs = %+v", cat.Environments)
+		t.Fatalf("envs (hidden sandbox must be left out) = %+v", cat.Environments)
 	}
 	prod := cat.Environments[1]
 	if !prod.Danger || prod.Label != "Production" || len(prod.Apps) != 2 || prod.Apps[0].Label != "Orders API" {

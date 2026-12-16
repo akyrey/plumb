@@ -7,6 +7,8 @@ export interface EnvironmentOverride {
   label?: string;
   danger?: boolean;
   order?: number;
+  /** Leaves the Environment out even when its log groups exist. */
+  hidden?: boolean;
 }
 
 export interface AppOverride {
@@ -65,6 +67,24 @@ export function withOverride<K extends 'environments' | 'apps'>(
 ): TeamSettings {
   const current: Record<string, object> = s[key] ?? {};
   return { ...s, [key]: { ...current, [name]: { ...(current[name] ?? {}), ...patch } } };
+}
+
+/** Returns settings without one override: the name is removed from plumb.yaml. */
+export function withoutOverride(s: TeamSettings, key: 'environments' | 'apps', name: string): TeamSettings {
+  const rest = Object.fromEntries(Object.entries(s[key] ?? {}).filter(([n]) => n !== name));
+  return { ...s, [key]: rest };
+}
+
+/** Mirrors config.envNameRE: what {env} can stand for in a log group name. */
+const ENV_NAME = /^[A-Za-z0-9._#-]+$/;
+
+/** Why name cannot be added as an Environment, or null when it can. */
+export function environmentNameProblem(name: string, existing: string[]): string | null {
+  const n = name.trim();
+  if (!n) return 'Enter the name the Environment has in its log group names.';
+  if (!ENV_NAME.test(n)) return 'Use letters, digits, . _ - or # only: the name is one part of a log group name.';
+  if (existing.includes(n)) return `"${n}" is already listed.`;
+  return null;
 }
 
 const DURATION = /^\s*(\d+d|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)\s*$/;

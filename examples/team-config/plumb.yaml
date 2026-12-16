@@ -17,6 +17,7 @@ environments:
   production:
     order: 2
     danger: true
+#  sandbox: { hidden: true } # found in AWS but left out of the selector
 
 apps: {}
 #  orders-api: { label: Orders API }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { appNames, environmentNames, overrideNames, settingsProblems, withOverride, type TeamSettings } from './teamConfig';
+import {
+  appNames,
+  environmentNameProblem,
+  environmentNames,
+  overrideNames,
+  settingsProblems,
+  withOverride,
+  withoutOverride,
+  type TeamSettings,
+} from './teamConfig';
 import type { Catalog } from './types';
 
 const settings = (): TeamSettings => ({
@@ -45,6 +54,35 @@ describe('withOverride', () => {
   it('adds an override when there is none', () => {
     const after = withOverride({ ...settings(), apps: null }, 'apps', 'billing', { hidden: true });
     expect(after.apps).toEqual({ billing: { hidden: true } });
+  });
+});
+
+describe('withoutOverride', () => {
+  it('removes one override without touching the input', () => {
+    const before = settings();
+    const after = withoutOverride(before, 'environments', 'legacy');
+    expect(after.environments).toEqual({ production: { danger: true, order: 2 } });
+    expect(before.environments?.legacy).toEqual({ label: 'Old' });
+  });
+
+  it('copes with no overrides', () => {
+    expect(withoutOverride({ ...settings(), environments: null }, 'environments', 'x').environments).toEqual({});
+  });
+});
+
+describe('environmentNameProblem', () => {
+  const names = ['staging', 'production'];
+
+  it('accepts a new log group segment', () => {
+    expect(environmentNameProblem('qa', names)).toBeNull();
+    expect(environmentNameProblem('eu.prod-2', names)).toBeNull();
+  });
+
+  it('rejects empty, duplicate and multi-segment names', () => {
+    expect(environmentNameProblem('  ', names)).toMatch(/name/);
+    expect(environmentNameProblem('staging', names)).toMatch(/already/);
+    expect(environmentNameProblem('eu/prod', names)).toMatch(/letters/);
+    expect(environmentNameProblem('my env', names)).toMatch(/letters/);
   });
 });
 

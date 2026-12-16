@@ -82,6 +82,7 @@ func TestValidationProblems(t *testing.T) {
 		{"sso bad region", minimalMain + ssoBlock("https://x.awsapps.com/start", "moon", "123456789012", "ReadOnly"), nil, "sso.region"},
 		{"sso bad account", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "12345", "ReadOnly"), nil, "sso.accountId"},
 		{"sso missing role", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "123456789012", ""), nil, "sso.roleName"},
+		{"environment name with a slash", minimalMain + "environments:\n  \"eu/prod\": {}\n", nil, `environments."eu/prod": name`},
 		{"query sources unknown", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nsources: [nope]\n"}, `unknown Log Source "nope"`},
 	}
 	for _, tt := range tests {

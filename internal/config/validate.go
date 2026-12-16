@@ -30,6 +30,7 @@ var nameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 func Validate(cfg *Config) error {
 	var p problems
 	validatePattern(cfg, &p)
+	validateEnvironments(cfg, &p)
 	validateSSO(cfg.SSO, &p)
 	validateGuardrails(cfg, &p)
 	validateSources(cfg, &p)
@@ -49,6 +50,18 @@ func validatePattern(cfg *Config, p *problems) {
 	}
 	if strings.Count(pat, "{env}") != 1 || strings.Count(pat, "{app}") != 1 {
 		p.add("logGroupPattern %q must contain {env} and {app} exactly once", pat)
+	}
+}
+
+// envNameRE matches what {env} can stand for: one segment of a CloudWatch
+// log group name.
+var envNameRE = regexp.MustCompile(`^[A-Za-z0-9._#-]+$`)
+
+func validateEnvironments(cfg *Config, p *problems) {
+	for name := range cfg.Environments {
+		if !envNameRE.MatchString(name) {
+			p.add("environments.%q: name must be one part of a log group name (letters, digits, . _ - #)", name)
+		}
 	}
 }
 

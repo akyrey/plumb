@@ -157,8 +157,10 @@ func ApplySettings(data []byte, s Settings) ([]byte, error) {
 	setScalar(g, "defaultRange", plain(s.Guardrails.DefaultRange))
 	setScalar(g, "confirmRangeOver", plain(s.Guardrails.ConfirmRangeOver))
 	setScalar(g, "requestSetCap", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(s.Guardrails.RequestSetCap)})
-	setOverrides(root, "environments", s.Environments, envFields)
-	setOverrides(root, "apps", s.Apps, appFields)
+	// Environments are added and removed in the form, so an entry without
+	// settings stays (as name: {}); an App entry without settings goes.
+	setOverrides(root, "environments", s.Environments, envFields, keepEmpty)
+	setOverrides(root, "apps", s.Apps, appFields, dropEmpty)
 
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
@@ -300,6 +302,9 @@ func envFields(o EnvironmentOverride) []field {
 	if o.Danger {
 		out = append(out, field{"danger", boolNode(true)})
 	}
+	if o.Hidden {
+		out = append(out, field{"hidden", boolNode(true)})
+	}
 	return out
 }
 
@@ -315,10 +320,19 @@ func appFields(o AppOverride) []field {
 	return out
 }
 
-// setOverrides replaces the entries of a name → override mapping. Entries
-// keep their key node (and so the comment above them); empty overrides are
-// left out, and an empty mapping is written as {}.
-func setOverrides[T any](m *yaml.Node, key string, overrides map[string]T, fields func(T) []field) {
+// emptyOverrides says what setOverrides does with an override that sets nothing.
+type emptyOverrides bool
+
+const (
+	keepEmpty emptyOverrides = true
+	dropEmpty emptyOverrides = false
+)
+
+// setOverrides replaces the entries of a name → override mapping. Names not
+// in overrides are removed. Entries keep their key node (and so the comment
+// above them); an override that sets nothing is written as {} or left out,
+// as empty says, and an empty mapping is written as {}.
+func setOverrides[T any](m *yaml.Node, key string, overrides map[string]T, fields func(T) []field, empty emptyOverrides) {
 	// Names already in the file keep their place; new ones follow, sorted.
 	var names, added []string
 	existing := map[string]*yaml.Node{}
@@ -343,10 +357,13 @@ func setOverrides[T any](m *yaml.Node, key string, overrides map[string]T, field
 	out := &yaml.Node{Kind: yaml.MappingNode}
 	for _, name := range names {
 		fs := fields(overrides[name])
-		if len(fs) == 0 {
+		if len(fs) == 0 && empty == dropEmpty {
 			continue
 		}
 		value := &yaml.Node{Kind: yaml.MappingNode}
+		if len(fs) == 0 {
+			value.Style = yaml.FlowStyle
+		}
 		for _, f := range fs {
 			value.Content = append(value.Content, plain(f.key), f.value)
 		}

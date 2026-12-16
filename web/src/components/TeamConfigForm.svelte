@@ -2,10 +2,12 @@
   import { session } from '../lib/session.svelte';
   import {
     appNames,
+    environmentNameProblem,
     environmentNames,
     MAX_REQUEST_SET_CAP,
     settingsProblems,
     withOverride,
+    withoutOverride,
     type TeamSettings,
   } from '../lib/teamConfig';
 
@@ -27,6 +29,32 @@
   const apps = $derived(appNames(catalog, s));
   const problems = $derived(settingsProblems(s));
   const changed = $derived(JSON.stringify(s) !== JSON.stringify($state.snapshot(initial)));
+  const found = $derived(new Set(catalog?.environments.map((e) => e.name) ?? []));
+
+  let newEnv = $state('');
+  let newEnvTried = $state(false);
+  const newEnvProblem = $derived(environmentNameProblem(newEnv, envs));
+
+  function addEnvironment() {
+    newEnvTried = true;
+    if (newEnvProblem) return;
+    s = withOverride(s, 'environments', newEnv.trim(), {});
+    newEnv = '';
+    newEnvTried = false;
+  }
+
+  function onNewEnvKey(e: KeyboardEvent) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); // add the Environment, don't submit the form
+    addEnvironment();
+  }
+
+  function removeTitle(name: string): string {
+    if (!(name in (s.environments ?? {}))) return `${name} has no entry in plumb.yaml: tick Hidden to leave it out`;
+    return found.has(name)
+      ? `Remove ${name} from plumb.yaml. plumb still finds its log groups in AWS: tick Hidden to leave it out instead`
+      : `Remove ${name} from plumb.yaml`;
+  }
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -74,7 +102,7 @@
     <legend>Environments</legend>
     {#if envs.length}
       <table>
-        <thead><tr><th>Name</th><th>Label</th><th>Order</th><th title="Show a red banner and ask before long queries">Production</th></tr></thead>
+        <thead><tr><th>Name</th><th>Label</th><th>Order</th><th title="Show a red banner and ask before long queries">Production</th><th title="Leave it out of the Environment selector">Hidden</th><th><span class="sr-only">Remove</span></th></tr></thead>
         <tbody>
           {#each envs as name (name)}
             {@const o = s.environments?.[name] ?? {}}
@@ -83,12 +111,25 @@
               <td><input value={o.label ?? ''} placeholder={name} oninput={(e) => (s = withOverride(s, 'environments', name, { label: e.currentTarget.value }))} aria-label="Label of {name}" /></td>
               <td><input class="order" type="number" step="1" value={o.order ?? ''} oninput={(e) => (s = withOverride(s, 'environments', name, { order: e.currentTarget.valueAsNumber || 0 }))} aria-label="Order of {name}" /></td>
               <td class="center"><input type="checkbox" checked={!!o.danger} onchange={(e) => (s = withOverride(s, 'environments', name, { danger: e.currentTarget.checked }))} aria-label="{name} is production" /></td>
+              <td class="center"><input type="checkbox" checked={!!o.hidden} onchange={(e) => (s = withOverride(s, 'environments', name, { hidden: e.currentTarget.checked }))} aria-label="Hide {name}" /></td>
+              <td class="center">
+                <button type="button" class="ghost x" disabled={!(name in (s.environments ?? {}))} title={removeTitle(name)} aria-label="Remove {name}" onclick={() => (s = withoutOverride(s, 'environments', name))} data-testid="cfg-env-remove">✕</button>
+              </td>
             </tr>
           {/each}
         </tbody>
       </table>
     {:else}
-      <p class="muted small">No Environments found yet: sign in to AWS to list them.</p>
+      <p class="muted small">No Environments found yet: sign in to AWS to list them, or add one below.</p>
+    {/if}
+    <div class="add">
+      <input class="mono" bind:value={newEnv} onkeydown={onNewEnvKey} placeholder="e.g. qa" aria-label="New Environment name" aria-invalid={newEnvTried && !!newEnvProblem} data-testid="cfg-env-new" />
+      <button type="button" onclick={addEnvironment} data-testid="cfg-env-add">Add Environment</button>
+    </div>
+    {#if newEnvTried && newEnvProblem}
+      <small class="err" data-testid="cfg-env-problem">{newEnvProblem}</small>
+    {:else}
+      <small class="muted">The name as it appears in <code>{'{env}'}</code> of the log group names. An Environment shows up in the selector once plumb finds its log groups.</small>
     {/if}
   </fieldset>
 
@@ -139,6 +180,11 @@
   td { padding: 2px 6px; }
   td input:not([type='checkbox']) { width: 100%; padding: 2px 6px; }
   .order { max-width: 72px; }
+  .x { padding: 0 6px; }
+  .add { display: flex; gap: 6px; }
+  .add input { flex: 1; min-width: 0; }
+  .err { color: var(--danger); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .center { text-align: center; }
   .apps { max-height: 220px; overflow: auto; }
   .err-box ul { margin: 0; padding-left: 18px; }

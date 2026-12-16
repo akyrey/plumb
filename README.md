@@ -78,7 +78,7 @@ make build         # → bin/plumb (UI embedded)
 |---|---|
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
-| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. |
+| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries and hides an Environment plumb finds but you don't want in the selector; *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. |
 | Reload the team config | **⚙ → Reload config** re-reads plumb.yaml and the Saved Queries (after a `git pull`, say) and lists the log groups again. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |

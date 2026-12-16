@@ -44,6 +44,7 @@ func editableSettings() Settings {
 			"staging":    {Label: "Staging", Order: 1},
 			"production": {Label: "Prod", Order: 2, Danger: true},
 			"qa":         {},
+			"legacy":     {Hidden: true},
 		},
 		Apps: map[string]AppOverride{"orders-api": {Label: "Orders"}, "internal": {Hidden: true}},
 	}
@@ -68,8 +69,11 @@ func TestApplySettingsChangesTheEditedKeys(t *testing.T) {
 	if got := cfg.Environments["production"]; got != (EnvironmentOverride{Label: "Prod", Order: 2, Danger: true}) {
 		t.Errorf("production = %+v", got)
 	}
-	if _, ok := cfg.Environments["qa"]; ok {
-		t.Error("an empty override should be left out")
+	if got, ok := cfg.Environments["qa"]; !ok || got != (EnvironmentOverride{}) {
+		t.Errorf("an added Environment without settings should be kept, got %+v (present %v)\n%s", got, ok, out)
+	}
+	if !cfg.Environments["legacy"].Hidden {
+		t.Errorf("legacy should be hidden:\n%s", out)
 	}
 	if cfg.Apps["orders-api"].Label != "Orders" || !cfg.Apps["internal"].Hidden {
 		t.Errorf("apps = %+v", cfg.Apps)
@@ -110,6 +114,25 @@ func TestApplySettingsEmptyValues(t *testing.T) {
 	}
 	if !strings.Contains(text, "apps: {}") {
 		t.Errorf("no app overrides should be written as {}:\n%s", text)
+	}
+}
+
+func TestApplySettingsRemovesDeletedEnvironments(t *testing.T) {
+	s := editableSettings()
+	delete(s.Environments, "staging")
+	out, err := ApplySettings([]byte(editableMain), s)
+	if err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+	cfg, err := parseMain("plumb.yaml", out)
+	if err != nil {
+		t.Fatalf("result does not parse: %v\n%s", err, out)
+	}
+	if _, ok := cfg.Environments["staging"]; ok {
+		t.Errorf("staging should be removed:\n%s", out)
+	}
+	if !strings.Contains(string(out), "qa: {}") {
+		t.Errorf("an Environment without settings should be written as {}:\n%s", out)
 	}
 }
 

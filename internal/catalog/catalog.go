@@ -158,12 +158,12 @@ func addGroup(envs map[string]*Environment, pat Pattern, cfg *config.Config, nam
 		return
 	}
 	appCfg := cfg.Apps[appName]
-	if appCfg.Hidden {
+	ov := cfg.Environments[envName]
+	if appCfg.Hidden || ov.Hidden {
 		return
 	}
 	env, ok := envs[envName]
 	if !ok {
-		ov := cfg.Environments[envName]
 		env = &Environment{Name: envName, Label: orDefault(ov.Label, envName), Danger: ov.Danger, order: ov.Order}
 		envs[envName] = env
 	}

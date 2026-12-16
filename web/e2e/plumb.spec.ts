@@ -120,6 +120,36 @@ test('edits the team config from the settings menu', async ({ page }) => {
   await expect(dialog.getByTestId('cfg-file')).toHaveValue(/# Team configuration for plumb/);
 });
 
+test('adds, hides and removes Environments in the team config', async ({ page }) => {
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('open-team-config').click();
+  const dialog = page.getByTestId('team-config');
+  const newEnv = dialog.getByTestId('cfg-env-new');
+
+  await newEnv.fill('staging');
+  await dialog.getByTestId('cfg-env-add').click();
+  await expect(dialog.getByTestId('cfg-env-problem')).toContainText('already listed');
+
+  await newEnv.fill('qa');
+  await newEnv.press('Enter');
+  await expect(dialog.getByLabel('Label of qa')).toBeVisible();
+  await dialog.getByLabel('Hide staging').check();
+  await dialog.getByTestId('cfg-save').click();
+  await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
+  await expect(page.getByTestId('env-select')).not.toContainText(/staging/i, { timeout: 10_000 });
+
+  await dialog.getByTestId('cfg-tab-file').click();
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/qa: \{\}/);
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/hidden: true/);
+  await dialog.getByTestId('cfg-tab-settings').click();
+
+  await dialog.getByRole('button', { name: 'Remove qa' }).click();
+  await dialog.getByLabel('Hide staging').uncheck();
+  await dialog.getByTestId('cfg-save').click();
+  await expect(page.getByTestId('env-select')).toContainText(/staging/i, { timeout: 10_000 });
+  await expect(dialog.getByLabel('Label of qa')).toHaveCount(0);
+});
+
 test('saves the current query as a Saved Query', async ({ page }) => {
   await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();

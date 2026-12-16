@@ -64,11 +64,13 @@ type AppOverride struct {
 	Hidden bool   `yaml:"hidden" json:"hidden,omitempty"`
 }
 
-// EnvironmentOverride customises a discovered Environment.
+// EnvironmentOverride customises a discovered Environment. Hidden leaves it
+// out of the catalog even when its log groups exist.
 type EnvironmentOverride struct {
 	Label  string `yaml:"label" json:"label,omitempty"`
 	Danger bool   `yaml:"danger" json:"danger,omitempty"`
 	Order  int    `yaml:"order" json:"order,omitempty"`
+	Hidden bool   `yaml:"hidden" json:"hidden,omitempty"`
 }
 
 // Guardrails bound how much a query may scan.
