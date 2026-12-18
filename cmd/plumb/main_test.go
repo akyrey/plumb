@@ -139,6 +139,10 @@ func TestLoginWithoutSettings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, config.MainFile), withoutSSO, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The board refers to a Saved Query, so bring the queries too.
+	if err := os.CopyFS(filepath.Join(dir, config.QueriesDir), os.DirFS("../../examples/team-config/queries")); err != nil {
+		t.Fatal(err)
+	}
 	err = run([]string{"login", "--config", dir, "--db", filepath.Join(t.TempDir(), "p.db"), "--no-open"}, io.Discard, io.Discard)
 	if !errors.Is(err, errNoSSO) {
 		t.Fatalf("login = %v, want errNoSSO", err)

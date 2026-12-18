@@ -33,6 +33,8 @@ type Config struct {
 	LogSources      []LogSource                    `yaml:"logSources"`
 	CanonicalFields map[string]CanonicalField      `yaml:"canonicalFields"`
 	Timeline        Timeline                       `yaml:"timeline"`
+	// Board is the Endpoint health board; nil when the team has none.
+	Board *Board `yaml:"board"`
 
 	// Queries are loaded from queries/*.yaml, keyed by file name (ID).
 	Queries []SavedQuery `yaml:"-"`

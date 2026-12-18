@@ -201,6 +201,10 @@ func copyExample(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, MainFile), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The example's board refers to a Saved Query, so bring the queries too.
+	if err := os.CopyFS(filepath.Join(dir, QueriesDir), os.DirFS(filepath.Join(exampleDir, QueriesDir))); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 

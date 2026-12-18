@@ -31,6 +31,9 @@ func TestLoadExampleConfig(t *testing.T) {
 	if !ok || q.Params[0].Field != "request_id" {
 		t.Errorf("request-timeline not loaded correctly: %+v", q)
 	}
+	if cfg.Board == nil || cfg.Board.Source != "usage" || cfg.Board.Failing != "request-set-logs" {
+		t.Errorf("board = %+v", cfg.Board)
+	}
 }
 
 func TestLoadAppliesDefaults(t *testing.T) {
