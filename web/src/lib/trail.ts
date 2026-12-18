@@ -161,9 +161,14 @@ export function canonicalFor(cfg: ConfigSummary, path: string, sources: string[]
   return undefined;
 }
 
+/** The Canonical Field behind a raw path, or the Canonical Field named path (a facet, a composite field). */
+export function canonicalOf(cfg: ConfigSummary, path: string, sources: string[]): string | undefined {
+  return canonicalFor(cfg, path, sources) ?? (cfg.canonicalFields[path] ? path : undefined);
+}
+
 /** Builds a filter, preferring the Canonical Field behind a raw path. */
 export function filterFor(cfg: ConfigSummary, path: string, value: string, op: Op, sources: string[]): Filter {
-  const canonical = canonicalFor(cfg, path, sources);
+  const canonical = canonicalOf(cfg, path, sources);
   return canonical ? { field: canonical, op, values: [value] } : { field: path, raw: true, op, values: [value] };
 }
 
@@ -185,6 +190,17 @@ export function describeFilter(cfg: ConfigSummary, f: Filter): string {
 export function addFilter(t: Trail, cfg: ConfigSummary, f: Filter): Trail {
   const s = current(t);
   return push(t, { ...s, id: newId(), label: describeFilter(cfg, f), filters: [...s.filters, f], requestSet: undefined });
+}
+
+/** Keep only one Log Source ('eq') or drop it ('neq') as a new step; t unchanged when that selects nothing. */
+export function narrowSources(t: Trail, cfg: ConfigSummary, source: string, op: 'eq' | 'neq'): Trail {
+  const all = cfg.sources.map((s) => s.name);
+  if (!all.includes(source)) return t;
+  const s = current(t);
+  const base = s.sources.length ? s.sources : all;
+  const sources = op === 'eq' ? [source] : base.filter((n) => n !== source);
+  if (!sources.length) return t;
+  return push(t, { ...s, id: newId(), label: `Log Source ${op === 'eq' ? '=' : '≠'} ${source}`, sources, requestSet: undefined });
 }
 
 export function removeFilter(t: Trail, cfg: ConfigSummary, index: number): Trail {

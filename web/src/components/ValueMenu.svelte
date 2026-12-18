@@ -1,6 +1,7 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
-  import { canonicalFor } from '../lib/trail';
+  import { canonicalOf } from '../lib/trail';
+  import { SOURCE } from '../lib/results';
   import { isBinColumn } from '../lib/insightsText';
   import { parseBin, parseInsightsTime } from '../lib/time';
 
@@ -8,10 +9,13 @@
   const step = $derived(session.step);
   const saved = $derived(session.savedQuery(step?.queryId));
   const canonical = $derived(
-    m && step && session.boot ? canonicalFor(session.cfg, m.path, m.source ? [m.source] : step.sources) : undefined,
+    m && step && session.boot ? canonicalOf(session.cfg, m.path, m.source ? [m.source] : step.sources) : undefined,
   );
   const followUps = $derived((saved?.followUps ?? []).map((fu, i) => ({ fu, i })).filter(({ fu }) => m?.row && fu.on === m.path));
   const isBin = $derived(!!m && isBinColumn(m.path));
+  /** A Log Source facet: Filter / Exclude change the step's Log Sources. */
+  const isSource = $derived(!!m && m.path === SOURCE);
+  const knownSource = $derived(!!m && session.cfg.sources.some((s) => s.name === m.value));
   /** A request id taken from an entry: it can open that Request's Timeline. */
   const canOpenTimeline = $derived(
     !!m && !!m.value && m.at !== undefined && !Number.isNaN(m.at) && (canonical ?? m.path) === session.cfg.requestIdField,
@@ -57,6 +61,11 @@
     <div class="value mono muted">{short || '(empty)'}</div>
     {#if isBin}
       <button role="menuitem" onclick={() => act(zoomBin)}>Zoom into this time bin</button>
+    {:else if isSource}
+      {#if knownSource}
+        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'eq'))}>Filter: = this value</button>
+        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'neq'))}>Exclude this value</button>
+      {/if}
     {:else}
       <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'eq', m.source))}>Filter: = this value</button>
       <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'neq', m.source))}>Exclude this value</button>
