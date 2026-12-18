@@ -82,6 +82,13 @@ func Execute(q string, recs []Record, limit int) ([]output, error) {
 				return nil, err
 			}
 			aggregated = true
+		case "pattern":
+			var err error
+			rows, err = patterns(recs, body)
+			if err != nil {
+				return nil, err
+			}
+			aggregated = true
 		case "sort":
 			if aggregated {
 				sortRows(rows, body)
