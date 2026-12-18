@@ -428,3 +428,33 @@ test('stacks the Requests of a Request Set and drills into one', async ({ page }
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
   await expect(panel).toContainText(/Request \S+/, { timeout: 15_000 });
 });
+
+test('groups Application errors by message pattern and lists one pattern’s entries', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  // Application-only: the Laravel message is the default field.
+  await expect(page.getByTestId('pattern-field')).toHaveValue('message');
+  // The raw JSON line has ids and timestamps to turn into tokens, and braces and quotes to escape.
+  await page.getByTestId('pattern-field').selectOption('@message');
+  await page.getByTestId('group-by-pattern').click();
+
+  const patterns = page.getByTestId('pattern-table');
+  await expect(patterns).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+  await expect(page.getByTestId('trail')).toContainText('patterns of @message');
+  const first = patterns.getByTestId('pattern-row').first();
+  await expect(first).toBeVisible();
+
+  // Survives a reload from the link.
+  await page.reload();
+  await expect(patterns.getByTestId('pattern-row').first()).toBeVisible({ timeout: 15_000 });
+
+  const count = (await patterns.getByTestId('pattern-row').first().locator('.num').first().innerText()).trim();
+  await expect(patterns.locator('mark.token').first()).toBeVisible();
+
+  await patterns.getByTestId('pattern-entries').first().click();
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
+  await expect(page.getByTestId('trail')).toContainText('→ entries');
+  await expect(page.getByTestId('results-table')).toBeVisible({ timeout: 15_000 });
+  // Every entry of the pattern, and only those.
+  await expect(page.getByTestId('status')).toContainText(`${count} rows`, { timeout: 15_000 });
+});
