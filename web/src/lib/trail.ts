@@ -3,7 +3,7 @@
 // encoded Trail so a link reproduces the investigation (Q21).
 
 import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row, SavedQuery, StepView } from './types';
-import type { TimeRange } from './time';
+import { formatTime, type TimeRange } from './time';
 import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } from './timeline';
 import { commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
 
@@ -11,14 +11,18 @@ export const TRAIL_VERSION = 1;
 export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
 /** Every entry of the selected Requests, oldest first, with the log group for the App. */
 export const TIMELINE_TEXT = 'fields @timestamp, @message, @log\n| sort @timestamp asc';
-/** Insights' row limit: a Timeline wants every entry it can get. */
-export const TIMELINE_LIMIT = 10000;
+/** The most rows one Insights query returns. */
+export const INSIGHTS_ROW_LIMIT = 10000;
+/** A Timeline wants every entry it can get. */
+export const TIMELINE_LIMIT = INSIGHTS_ROW_LIMIT;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** A Timeline window starts this long before the entry it was opened from… */
 export const TIMELINE_BEFORE_MS = 5 * MINUTE_MS;
 /** …and ends this long after it (or after a Request Set's range), so queued Jobs fit. */
 export const TIMELINE_AFTER_MS = 6 * HOUR_MS;
+/** "Logs around" shows this long before and after the entry it was opened from. */
+export const AROUND_MS = MINUTE_MS;
 /** What "Widen" stretches a step's own window to. */
 export const WIDE_WINDOW_MS = 24 * HOUR_MS;
 
@@ -63,6 +67,8 @@ export interface Step {
   minLevel?: number;
   /** The step's own time range, overriding the Trail Context's (D36). */
   range?: TimeRange;
+  /** Time (epoch ms) of the entry the step was opened around; its row is selected when results arrive. */
+  anchor?: number;
 }
 
 export interface Trail {
@@ -334,6 +340,27 @@ export function openTimeline(t: Trail, cfg: ConfigSummary, requestId: string, at
   });
 }
 
+// ---------------------------------------------------------------- around
+
+/**
+ * Every Log Entry of the Trail's Environment and Apps around one entry,
+ * whatever the filters that found it: no filters, Log Sources or query
+ * conditions, over [at − AROUND_MS, at + AROUND_MS].
+ */
+export function openAround(t: Trail, at: number): Trail {
+  return push(t, {
+    id: newId(),
+    label: `Around ${formatTime(at)}`,
+    text: DEFAULT_ENTRIES_TEXT,
+    sources: [],
+    filters: [],
+    mode: 'query',
+    limit: INSIGHTS_ROW_LIMIT,
+    range: { kind: 'absolute', start: at - AROUND_MS, end: at + AROUND_MS },
+    anchor: at,
+  });
+}
+
 /** Whether a step selects Requests a Timeline can draw: one Request, or a Request Set. */
 export function timelineEligible(s: Step, cfg: ConfigSummary): boolean {
   if (s.requestSet) return true;
@@ -422,7 +449,8 @@ function isValidView(x: Step): boolean {
     optionalIn(x.align, ALIGNS) &&
     optionalIn(x.sort, SORT_KEYS) &&
     optionalIn(x.minLevel, MIN_LEVELS) &&
-    (x.range === undefined || isValidRange(x.range))
+    (x.range === undefined || isValidRange(x.range)) &&
+    (x.anchor === undefined || Number.isFinite(x.anchor))
   );
 }
 

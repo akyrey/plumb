@@ -1,6 +1,6 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
-  import { aggregateColumns, download, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
+  import { aggregateColumns, download, nearestIndex, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
   import { groupByColumns, isBinColumn } from '../lib/insightsText';
   import { parseInsightsTime } from '../lib/time';
   import Chart from './Chart.svelte';
@@ -37,6 +37,16 @@
   const canTimeline = $derived(timelineEligible(step, session.cfg));
   // Gated on canTimeline too, so a step that lost its request filter falls back to the table it can switch to.
   const showTimeline = $derived(canTimeline && step.view === 'timeline' && entries && rows.length > 0);
+
+  // A step opened around an entry selects the row nearest to it, once per run.
+  let anchoredRun = '';
+  $effect(() => {
+    if (run.phase !== 'done' || step.anchor === undefined) return;
+    const key = `${step.id}:${run.startedAt}`;
+    if (key === anchoredRun) return;
+    anchoredRun = key;
+    session.selected = nearestIndex(rows, step.anchor);
+  });
 
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
 
@@ -125,6 +135,7 @@
           title="Entry #{selectedRow.index + 1}"
           onclose={() => (session.selected = null)}
           onshowentries={(r) => session.showEntries(r.raw)}
+          onaround={(at) => session.openAround(at)}
         />
       {/if}
     </div>

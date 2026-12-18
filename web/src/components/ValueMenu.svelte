@@ -16,6 +16,8 @@
   const canOpenTimeline = $derived(
     !!m && !!m.value && m.at !== undefined && !Number.isNaN(m.at) && (canonical ?? m.path) === session.cfg.requestIdField,
   );
+  /** A value from a row with a @timestamp (an entry, not a stats row): show every entry around that time. */
+  const canOpenAround = $derived(!!m && m.at !== undefined && !Number.isNaN(m.at));
   const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
 
   function close() {
@@ -63,6 +65,11 @@
     {#if canOpenTimeline}
       <button role="menuitem" class="follow" data-testid="open-timeline" onclick={() => act(() => session.openTimeline(m.value, m.at!))}>
         Open timeline of this Request
+      </button>
+    {/if}
+    {#if canOpenAround}
+      <button role="menuitem" data-testid="menu-open-around" onclick={() => act(() => session.openAround(m.at!))}>
+        Show all logs around this time
       </button>
     {/if}
     {#if m.row}

@@ -298,6 +298,13 @@ class Session {
     this.update((t) => T.openTimeline(t, this.cfg, requestId, at));
   }
 
+  /** Shows every entry of the Trail's Apps around time `at` (epoch ms), whatever the current filters. */
+  openAround(at: number) {
+    if (Number.isNaN(at)) return;
+    this.tailOpen = false;
+    this.update((t) => T.openAround(t, at));
+  }
+
   /** Changes how the current step is shown, without running it again. */
   setView(patch: T.ViewSettings) {
     if (!this.trail || !this.tabs) return;

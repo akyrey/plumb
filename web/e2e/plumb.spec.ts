@@ -381,6 +381,34 @@ test('opens the timeline of a Request from its request id and switches views', a
   await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
 });
 
+test('shows every log around a Request entry, without its filters', async ({ page }) => {
+  await openSaved(page, 'Application errors');
+  const table = page.getByTestId('results-table');
+  await table.locator('.row:not(.head)').first().click();
+  const detail = page.getByTestId('detail');
+  await detail.getByRole('button', { name: /^"01M9/ }).first().click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(page.getByTestId('filters')).toContainText('Request');
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+
+  await table.locator('.row:not(.head)').first().click();
+  await page.getByTestId('open-around').click();
+
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
+  await expect(page.getByTestId('trail')).toContainText('Around');
+  await expect(page.getByTestId('range-button')).toContainText('Step:');
+  await expect(page.getByTestId('filters')).toBeHidden();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+  // The entry it was opened from is selected, among entries of other Requests and Log Sources.
+  await expect(table.locator('.row.selected')).toHaveCount(1);
+  await expect(page.getByTestId('detail')).toBeVisible();
+  await expect(table).toContainText('access');
+
+  // The value menu offers it too.
+  await table.locator('.row.selected .val').filter({ hasText: /\S/ }).nth(1).click();
+  await expect(page.getByTestId('menu-open-around')).toBeVisible();
+});
+
 test('stacks the Requests of a Request Set and drills into one', async ({ page }) => {
   await page.getByRole('button', { name: '3d', exact: true }).click();
   await openSaved(page, 'Server errors by endpoint');

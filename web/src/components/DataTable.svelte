@@ -39,6 +39,15 @@
     if (scroller) scroller.scrollTop = 0;
   });
 
+  // Bring a selected row that is out of view (e.g. one picked by the code) to the middle.
+  $effect(() => {
+    if (selected === null || !scroller) return;
+    const top = ROW_HEIGHT + selected * ROW_HEIGHT; // below the sticky header row
+    const { scrollTop: from, clientHeight } = scroller;
+    if (top >= from + ROW_HEIGHT && top + ROW_HEIGHT <= from + clientHeight) return;
+    scroller.scrollTop = Math.max(0, top - (clientHeight - ROW_HEIGHT) / 2);
+  });
+
   const colLayout = $derived(columnLayout(rows, columns));
   const template = $derived(gridTemplate(colLayout));
 

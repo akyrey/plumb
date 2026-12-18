@@ -16,8 +16,13 @@
     onclose: () => void;
     /** Offered for aggregated rows: list the entries behind the row. */
     onshowentries?: (row: DisplayRow) => void;
+    /** Offered for rows with a @timestamp: every entry around that time, without filters. */
+    onaround?: (at: number) => void;
   }
-  let { row, entries, title, onclose, onshowentries }: Props = $props();
+  let { row, entries, title, onclose, onshowentries, onaround }: Props = $props();
+
+  const at = $derived(parseTimestamp(row.raw[TIMESTAMP]));
+  const canAround = $derived(!!onaround && !Number.isNaN(at));
 
   let el: HTMLElement | undefined = $state();
 
@@ -40,10 +45,15 @@
     <button class="ghost" onclick={copy}>Copy JSON</button>
     <button class="ghost" aria-label="Close" onclick={onclose}>✕</button>
   </div>
+  {#if canAround}
+    <button class="drill" onclick={() => onaround?.(at)} title="Every entry of the selected Apps from 1 minute before to 1 minute after this one, without filters" data-testid="open-around">
+      Logs around this entry →
+    </button>
+  {/if}
   {#if !entries && onshowentries}
     <button class="primary drill" onclick={() => onshowentries(row)}>Show entries for this row →</button>
   {/if}
-  <JsonTree value={row.entry ?? row.raw} source={row.source || undefined} row={entries ? undefined : row.raw} at={parseTimestamp(row.raw[TIMESTAMP])} />
+  <JsonTree value={row.entry ?? row.raw} source={row.source || undefined} row={entries ? undefined : row.raw} {at} />
 </aside>
 
 <style>

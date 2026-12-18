@@ -1,5 +1,6 @@
 import type { ConfigSummary, Row, TailEvent } from './types';
 import { lookup, parseMessage, stringify } from './json';
+import { parseInsightsTime } from './time';
 
 export const MESSAGE = '@message';
 export const TIMESTAMP = '@timestamp';
@@ -28,6 +29,20 @@ export function tailRows(events: readonly TailEvent[]): DisplayRow[] {
   return prepare(
     events.map((e) => ({ [TIMESTAMP]: insightsTimestamp(e.timestamp), [SOURCE]: e.source ?? '', [MESSAGE]: e.message })),
   );
+}
+
+/** Index of the row whose @timestamp is closest to at (epoch ms); null when none has one. */
+export function nearestIndex(rows: readonly DisplayRow[], at: number): number | null {
+  let best: number | null = null;
+  let bestGap = Infinity;
+  for (const r of rows) {
+    const gap = Math.abs(parseInsightsTime(r.raw[TIMESTAMP] ?? '') - at);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = r.index;
+    }
+  }
+  return best;
 }
 
 /** Entry rows carry @message; aggregated (stats) rows do not. */
