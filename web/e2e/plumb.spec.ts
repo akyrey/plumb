@@ -5,6 +5,12 @@ async function openSaved(page: Page, name: string) {
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
 }
 
+/** plumb opens on the Endpoint health board; swap it for an empty query in the same tab. */
+async function writeQuery(page: Page) {
+  await page.getByTestId('board').getByRole('button', { name: 'Write a query instead' }).click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('000000000000', { exact: false })).toBeVisible();
@@ -13,7 +19,40 @@ test.beforeEach(async ({ page }) => {
 test('loads identity, environments and saved queries', async ({ page }) => {
   await expect(page.getByTestId('env-select')).toHaveValue('staging');
   await expect(page.getByTestId('saved-queries')).toContainText('Server errors by endpoint');
+  await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
+  await writeQuery(page);
   await expect(page.getByTestId('results-table')).toBeVisible({ timeout: 15_000 });
+});
+
+test('opens on the Endpoint health board, sorts it, and drills into failing requests', async ({ page }) => {
+  const board = page.getByTestId('board');
+  const rows = board.getByTestId('board-row');
+  await expect(rows.first()).toBeVisible({ timeout: 15_000 });
+  await expect(board).toContainText('scanned');
+  // The demo has Endpoints over the example thresholds.
+  await expect(board.locator('tr.flagged').first()).toBeVisible();
+  await expect(board.locator('td.over').first()).toBeVisible();
+
+  // Sort by p99, slowest first; the sort is in the link.
+  await board.getByRole('button', { name: /^p99/ }).click();
+  await expect(board.locator('th[aria-sort="descending"]')).toContainText('p99');
+  const p99s = await board.getByTestId('board-p99').allInnerTexts();
+  const millis = p99s.map((v) => (v.endsWith(' s') ? parseFloat(v) * 1000 : parseFloat(v)));
+  expect(millis).toEqual(millis.toSorted((a, b) => b - a));
+  await page.reload();
+  await expect(page.getByTestId('board').locator('th[aria-sort="descending"]')).toContainText('p99');
+
+  // A failing Endpoint opens its failing Requests in a new tab, as a Request Set.
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  const before = await tabs.count();
+  const failing = page.getByTestId('board-row').filter({ has: page.getByTestId('board-failing') }).first();
+  const endpoint = await failing.getByTestId('board-endpoint').innerText();
+  await failing.getByTestId('board-failing').click();
+  await expect(tabs).toHaveCount(before + 1, { timeout: 15_000 });
+  await expect(page.getByTestId('filters')).toContainText('Request Set', { timeout: 15_000 });
+  const crumbs = page.getByTestId('trail').getByTestId('crumb');
+  await expect(crumbs).toHaveCount(2);
+  await expect(crumbs.first()).toHaveText(`${endpoint} · 5xx`);
 });
 
 test('drills from errors by endpoint into the failing requests logs', async ({ page }) => {
@@ -76,6 +115,7 @@ test('groups by a canonical field', async ({ page }) => {
 });
 
 test('asks for confirmation before a long production query', async ({ page }) => {
+  await writeQuery(page);
   await page.getByTestId('env-select').selectOption('production');
   await expect(page.getByRole('alert').first()).toContainText('PRODUCTION');
   await page.getByTestId('range-button').click();
@@ -86,6 +126,7 @@ test('asks for confirmation before a long production query', async ({ page }) =>
 });
 
 test('live tail streams new entries', async ({ page }) => {
+  await writeQuery(page);
   await page.getByTestId('tail-toggle').click();
   const tail = page.getByTestId('live-tail');
   await expect(tail).toContainText('live', { timeout: 10_000 });
@@ -192,6 +233,7 @@ test('adds, edits and removes Log Sources in the team config', async ({ page }) 
 });
 
 test('picks Log Sources from a dropdown in the query editor and Live Tail', async ({ page }) => {
+  await writeQuery(page);
   const button = page.getByTestId('sources-button');
   await expect(button).toHaveText(/All sources \(3\)/);
   await button.click();
@@ -214,6 +256,7 @@ test('picks Log Sources from a dropdown in the query editor and Live Tail', asyn
 });
 
 test('saves the current query as a Saved Query', async ({ page }) => {
+  await writeQuery(page);
   await page.getByTestId('query-text').fill('filter status >= 400\n| stats count(*) as n by route');
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save as Saved Query' });
@@ -223,6 +266,7 @@ test('saves the current query as a Saved Query', async ({ page }) => {
 });
 
 test('fills variables typed into a query, guessing their type', async ({ page }) => {
+  await writeQuery(page);
   await page.getByTestId('query-text').fill('filter {{tenant}} and status >= {{min_status}}\n| stats count(*) as n by route');
 
   const tenant = page.getByTestId('param-tenant');
@@ -308,11 +352,14 @@ test('starts a fresh query and closes steps of the Trail', async ({ page }) => {
   await expect(crumbs.first()).toHaveClass(/active/);
   await expect(crumbs.first()).toHaveText('Application errors');
 
-  // New query opens an empty ad-hoc query in a new tab.
+  // A new tab opens on the board, which can give way to an empty ad-hoc query.
   const tabs = page.getByTestId('tabs').getByTestId('tab');
   const before = await tabs.count();
   await page.getByTestId('new-query').click();
   await expect(tabs).toHaveCount(before + 1);
+  await expect(crumbs).toHaveCount(1);
+  await expect(crumbs.first()).toHaveText('Endpoint health');
+  await writeQuery(page);
   await expect(crumbs).toHaveCount(1);
   await expect(crumbs.first()).toHaveText('Ad-hoc query');
   await expect(page.getByTestId('query-text')).toHaveValue('sort @timestamp desc');
@@ -432,8 +479,7 @@ test('stacks the Requests of a Request Set and drills into one', async ({ page }
 test('filters on a value picked from the field facets', async ({ page }) => {
   // Facets cover raw entries: an ad-hoc query lists them from every Log Source.
   await page.getByTestId('new-query').click();
-  await page.getByTestId('run').first().click();
-  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+  await writeQuery(page);
   const facet = page.getByTestId('facets').getByTestId('facet-execution_context');
   await expect(facet).toBeVisible();
   const first = facet.locator('button.value').first();

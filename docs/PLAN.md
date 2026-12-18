@@ -192,3 +192,6 @@ Not yet verified against real AWS: no credentials were available while building 
 6. Filter by Tenant `35`: Usage entries (`TenantId: "35"`) and Application entries (`tenantId: 35`) should both match (D6).
 7. Try a Request Set follow-up and check how long the generated query is with 200 ids (open check from the plan).
 8. Live Tail with a Tenant filter: check the pattern `$.TenantId = 35 || $.TenantId = "35"` is accepted (D16).
+9. **Group by pattern** on Application errors: check the severity labels (the AWS pages disagree: ERROR/WARN/INFO vs Error/Warning/Info/Debug) and the token format (`<Token-1>` vs `<*>`), and that *Show entries* returns the pattern's count (D46).
+10. **Jobs explorer**: replace the placeholder job paths in `timeline.jobs`, then check that the lifecycle lines are classified, in particular when a match path holds a `-` (ADR 0005, D47).
+11. **Endpoint health board**: check that `sum(status >= 500)` counts matching entries on real Usage logs, and that the 5xx figures agree with **Server errors by endpoint** (ADR 0006).
