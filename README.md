@@ -5,7 +5,7 @@ A local web UI for **CloudWatch Logs Insights** that makes it easy to drill down
 - **One toggle between staging and production.** Saved Queries never mention a log group: plumb works them out from the App and the Environment.
 - **Typed parameters.** Saved Queries take `{{tenant}}`, `{{request}}` and similar, and plumb shows a small form to fill them in.
 - **Canonical Fields.** "Request id", "tenant" and others mean the same thing in Access, Usage and Application logs, even though each stores them under a different key. Click a request id anywhere and you get every entry of that Request, queued jobs included.
-- **A Trail of Drill-down steps** (filter, exclude, group by, show entries, declared follow-ups, Request Sets). The Trail lives in the URL, so you can paste it to a teammate.
+- **A Trail of Drill-down steps** (filter, exclude, group by, group by Message Pattern, show entries, declared follow-ups, Request Sets). The Trail lives in the URL, so you can paste it to a teammate.
 - **Live Tail** that starts from whatever step you're on.
 - **Cost safeguards.** plumb shows the bytes scanned for each query, applies a default time range, and asks before a long production query.
 
@@ -84,6 +84,7 @@ make build         # → bin/plumb (UI embedded)
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
 | See which values are common | The **Fields** panel left of a table of entries counts the top values of the Log Source, the Canonical Fields and the level among the loaded rows (bars show the share, **N more** lists the rest, *missing* counts rows without the field). Click a value for **Filter** / **Exclude**; add any JSON path at the bottom. Counts cover only the loaded rows, never an extra query; plumb says so when the row limit cut the result. Live Tail has the panel too. |
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
+| See what the logs keep saying | **Group by pattern** (results toolbar, on a step that lists entries) clusters similar lines into Message Patterns, most frequent first, with their share and severity; the variable parts are highlighted. The picker next to it chooses the field (`@message`, or the Laravel `message` for Application logs); *Group by pattern of this field* on a value does the same for any field. **Show entries** on a pattern lists the entries that match it. |
 | Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
 | Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. Closing a tab's last step closes the tab. |

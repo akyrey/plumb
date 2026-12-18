@@ -1,7 +1,7 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
   import { aggregateColumns, download, nearestIndex, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
-  import { groupByColumns, isBinColumn } from '../lib/insightsText';
+  import { groupByColumns, hasStats, isBinColumn } from '../lib/insightsText';
   import { parseInsightsTime } from '../lib/time';
   import Chart from './Chart.svelte';
   import DataTable from './DataTable.svelte';
@@ -11,6 +11,8 @@
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
   import TimelinePanel from './TimelinePanel.svelte';
+  import PatternTable from './PatternTable.svelte';
+  import { defaultPatternField, isPatternResult, patternFieldOptions } from '../lib/patterns';
   import { layout } from '../lib/layout.svelte';
   import { timelineEligible } from '../lib/trail';
 
@@ -48,6 +50,14 @@
     anchoredRun = key;
     session.selected = nearestIndex(rows, step.anchor);
   });
+
+  // Message Patterns (D46): group raw entries by pattern; a pattern step shows its own table.
+  const showPatterns = $derived(!!step.pattern && isPatternResult(run.rows));
+  // Any step listing raw entries (no stats or pattern), even one whose fields leave out @message.
+  const canGroupByPattern = $derived(!step.pattern && !hasStats(step.text) && step.view !== 'timeline' && rows.length > 0);
+  const patternFields = $derived(patternFieldOptions(session.cfg, step.sources));
+  // Defaults per step; the picker overrides it until the step changes.
+  let patternField = $derived(defaultPatternField(session.cfg, step.sources));
 
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
   // Facets count only the loaded rows: say so when the row limit cut the result.
@@ -90,6 +100,16 @@
         <button class:active={step.view === 'timeline'} aria-pressed={step.view === 'timeline'} onclick={() => session.setView({ view: 'timeline' })} data-testid="view-timeline">Timeline</button>
       </div>
     {/if}
+    {#if canGroupByPattern}
+      <div class="seg" role="group" aria-label="Group by message pattern">
+        <button onclick={() => session.groupByPattern(patternField)} data-testid="group-by-pattern" title="Cluster similar entries into templates (Insights pattern command)">Group by pattern</button>
+        {#if patternFields.length > 1}
+          <select bind:value={patternField} aria-label="Field to group by pattern" data-testid="pattern-field">
+            {#each patternFields as f (f)}<option value={f}>{f}</option>{/each}
+          </select>
+        {/if}
+      </div>
+    {/if}
     <button class="ghost" disabled={!rows.length} onclick={() => exportAs('csv')}>Export CSV</button>
     <button class="ghost" disabled={!rows.length} onclick={() => exportAs('json')}>Export JSON</button>
     <button class="ghost" disabled={!run.query} onclick={copyQuery}>Copy query</button>
@@ -121,7 +141,9 @@
     <TimelinePanel {rows} {step} {limit} />
   {/if}
 
-  {#if rows.length}
+  {#if showPatterns}
+    <PatternTable rows={run.rows} field={step.pattern!} onentries={(tpl) => session.showPatternEntries(tpl)} />
+  {:else if rows.length}
     <div class="table-wrap">
       {#if entries}<FacetsPanel {rows} note={facetNote} />{/if}
       <DataTable
@@ -164,5 +186,7 @@
   .seg button { border-radius: 0; margin-left: -1px; padding: 2px 8px; font-size: 12px; }
   .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  .seg select { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; padding: 2px 4px; font-size: 12px; }
+  .seg button:has(+ select) { border-radius: var(--radius) 0 0 var(--radius); }
   .seg button.active { background: var(--accent-soft); border-color: var(--accent); position: relative; }
 </style>

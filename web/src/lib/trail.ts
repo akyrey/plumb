@@ -69,6 +69,8 @@ export interface Step {
   range?: TimeRange;
   /** Time (epoch ms) of the entry the step was opened around; its row is selected when results arrive. */
   anchor?: number;
+  /** A Message Pattern step: the field its entries are grouped by (patterns.ts). */
+  pattern?: string;
 }
 
 export interface Trail {
@@ -261,8 +263,11 @@ function pathsFor(cfg: ConfigSummary, name: string, sources: string[]): string[]
   return out;
 }
 
+/** Commands that turn entries into other rows: stats, and pattern (Message Patterns). */
+const AGGREGATING = new Set(['stats', 'pattern']);
+
 /**
- * The filtering commands of a step's text (before the first stats), kept
+ * The filtering commands of a step's text (before the first stats or pattern), kept
  * when re-grouping so a query's own conditions survive (mirrors Go D8).
  */
 const PRESENTATIONAL = new Set(['fields', 'sort', 'limit', 'display']);
@@ -271,7 +276,7 @@ export function entriesPrefix(s: Step): string {
   const kept: string[] = [];
   for (const cmd of splitPipeline(s.text)) {
     const name = commandName(cmd);
-    if (name === 'stats') break;
+    if (AGGREGATING.has(name)) break;
     if (!PRESENTATIONAL.has(name) || (name === 'fields' && /\sas\s/i.test(cmd))) kept.push(cmd);
   }
   return kept.length ? kept.join('\n| ') + '\n| ' : '';
@@ -466,7 +471,8 @@ function isValidView(x: Step): boolean {
     optionalIn(x.sort, SORT_KEYS) &&
     optionalIn(x.minLevel, MIN_LEVELS) &&
     (x.range === undefined || isValidRange(x.range)) &&
-    (x.anchor === undefined || Number.isFinite(x.anchor))
+    (x.anchor === undefined || Number.isFinite(x.anchor)) &&
+    (x.pattern === undefined || typeof x.pattern === 'string')
   );
 }
 

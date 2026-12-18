@@ -89,11 +89,16 @@ func HasStats(q string) bool {
 	return false
 }
 
-// PreStats returns the commands before the first stats command.
+// aggregating commands turn entries into other rows: stats, and pattern
+// (Message Patterns), which returns one row per pattern instead of entries.
+var aggregating = map[string]bool{"stats": true, "pattern": true}
+
+// PreStats returns the commands before the first aggregating command
+// (stats or pattern).
 func PreStats(q string) []string {
 	var out []string
 	for _, c := range SplitPipeline(q) {
-		if CommandName(c) == "stats" {
+		if aggregating[CommandName(c)] {
 			break
 		}
 		out = append(out, c)

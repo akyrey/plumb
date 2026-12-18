@@ -6,6 +6,7 @@ import { ApiError, del, get, post, put } from './api';
 import type { Bootstrap, Filter, QueryResult, QueryStats, RequestSet, Row, RunResponse, SavedQuery } from './types';
 import { resolve, span, type TimeRange } from './time';
 import * as T from './trail';
+import * as P from './patterns';
 import * as Tabs from './tabs';
 
 const POLL_START_MS = 500;
@@ -288,7 +289,27 @@ class Session {
   }
 
   showEntries(row: Row) {
+    const template = row['@pattern'];
+    if (this.step?.pattern && template !== undefined) {
+      this.showPatternEntries(template);
+      return;
+    }
     this.update((t) => T.showEntries(t, this.cfg, row));
+  }
+
+  /** Groups the current step's entries by Message Pattern of field (D46). */
+  groupByPattern(field: string) {
+    if (!this.step || !field.trim()) return;
+    this.update((t) => P.groupByPattern(t, field.trim()));
+  }
+
+  /** From a pattern step, lists the entries of one pattern. */
+  showPatternEntries(template: string) {
+    try {
+      this.update((t) => P.patternEntries(t, template));
+    } catch (err) {
+      this.notify(message(err), 'error');
+    }
   }
 
   zoomTo(start: number, end: number) {
