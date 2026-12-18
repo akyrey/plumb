@@ -102,11 +102,15 @@ func request(rng *rand.Rand, env, app string, t time.Time) []Event {
 	group := LogGroupName(env, app)
 	rt := routes[rng.IntN(len(routes))]
 	reqID := ulid(rng)
-	tenant := tenants[rng.IntN(len(tenants))]
-	client := clients[rng.IntN(len(clients))]
+	tenant := pickTenant(rng.IntN(totalTenantWeight()))
+	clientIdx := rng.IntN(len(clients))
+	if tenant == quietTenant {
+		clientIdx = quietClient
+	}
+	client := clients[clientIdx]
 	user := userIDs[rng.IntN(len(userIDs))]
 	prof := profiles[rt.name]
-	status := prof.status(rng.IntN(permille))
+	status := requestStatus(prof, rng.IntN(permille), tenant, clientIdx, rt.method != "GET")
 	latency := prof.latency(rng.Float64())
 	e := &emitter{t: t}
 	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
