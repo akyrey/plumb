@@ -34,6 +34,8 @@ type Input struct {
 	Sources []string `json:"sources,omitempty"`
 	// Filters are the Drill-down conditions accumulated along the Trail.
 	Filters []fields.Filter `json:"filters,omitempty"`
+	// Profile is the Canonical Field a profile step summarises (D55).
+	Profile string `json:"profile,omitempty"`
 }
 
 // Compiler compiles Inputs against a team config.

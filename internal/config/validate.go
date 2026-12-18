@@ -38,6 +38,7 @@ func Validate(cfg *Config) error {
 	validateTimeline(cfg, &p)
 	validateQueries(cfg, &p)
 	validateBoard(cfg, &p)
+	validateProfiles(cfg, &p)
 	if len(p) > 0 {
 		return &ValidationError{Problems: p}
 	}
