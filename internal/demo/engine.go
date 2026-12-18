@@ -316,7 +316,14 @@ func groupValue(r Record, g string) string {
 	return renderValue(v)
 }
 
+// comparisonRE spots an aggregation argument that is a condition, such as
+// sum(status >= 500): Insights counts it as 1 when true, 0 otherwise.
+var comparisonRE = regexp.MustCompile(`[<>=]`)
+
 func aggregate(a aggSpec, recs []Record) any {
+	if a.fn == "sum" && len(a.args) == 1 && comparisonRE.MatchString(a.args[0]) {
+		return countTrue(a.args[0], recs)
+	}
 	var nums []float64
 	distinct := map[string]bool{}
 	field := ""
@@ -369,6 +376,14 @@ func aggregate(a aggSpec, recs []Record) any {
 		return nums[int(math.Min(float64(len(nums)-1), math.Floor(p/100*float64(len(nums)))))]
 	}
 	return nil
+}
+
+func countTrue(cond string, recs []Record) any {
+	e, err := ParseExpr(cond)
+	if err != nil {
+		return nil
+	}
+	return float64(len(keep(recs, e)))
 }
 
 func sum(nums []float64) float64 {

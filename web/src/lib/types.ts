@@ -62,6 +62,28 @@ export interface TimelineConfig {
   jobs?: { id: string; name?: string; start: Match; end: Match; failed?: Match; stuckAfterMs?: number };
 }
 
+/** Thresholds over which a board row is flagged; absent or 0 never flags. */
+export interface BoardThresholds {
+  serverErrorPercent?: number;
+  clientErrorPercent?: number;
+  p50Ms?: number;
+  p95Ms?: number;
+  p99Ms?: number;
+}
+
+/** Mirrors httpapi.boardSummary: the Endpoint health board (docs/adr/0006). */
+export interface BoardConfig {
+  name: string;
+  source: string;
+  latency: { path: string; unit: 's' | 'ms' };
+  trend?: boolean;
+  failing?: string;
+  minRequests?: number;
+  thresholds: BoardThresholds;
+  /** Columns an Endpoint is grouped by: the endpoint field's parts. */
+  endpointColumns: string[];
+}
+
 export interface ConfigSummary {
   dir: string;
   region: string;
@@ -71,6 +93,7 @@ export interface ConfigSummary {
   queries: SavedQuery[];
   requestIdField: string;
   timeline?: TimelineConfig;
+  board?: BoardConfig;
 }
 
 export interface App {

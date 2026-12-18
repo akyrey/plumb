@@ -27,6 +27,16 @@ export const AROUND_MS = MINUTE_MS;
 /** What "Widen" stretches a step's own window to. */
 export const WIDE_WINDOW_MS = 24 * HOUR_MS;
 
+/** Board columns a step can be sorted by; board.ts owns their meaning. */
+export const BOARD_SORT_KEYS = ['endpoint', 'requests', 'serverErrorPct', 'clientErrorPct', 'p50', 'p95', 'p99'] as const;
+export type BoardSortKey = (typeof BOARD_SORT_KEYS)[number];
+
+function isBoardSort(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const [key, dir] = v.split(':');
+  return (BOARD_SORT_KEYS as readonly string[]).includes(key) && (dir === 'asc' || dir === 'desc');
+}
+
 export type TimelineAlign = 'aligned' | 'absolute';
 const VIEWS: readonly StepView[] = ['table', 'timeline'];
 const ALIGNS: readonly TimelineAlign[] = ['aligned', 'absolute'];
@@ -54,7 +64,7 @@ export interface Step {
   paramValues?: Record<string, string>;
   sources: string[];
   filters: Filter[];
-  /** "entries" lists raw entries behind the step's filtering prefix; "jobs" their Jobs (docs/adr/0005). */
+  /** "entries" lists raw entries behind the step's filtering prefix; "jobs" their Jobs (docs/adr/0005); "board" is the Endpoint health board (docs/adr/0006). */
   mode: StepMode;
   requestSet?: RequestSetInfo;
   limit?: number;
@@ -78,10 +88,12 @@ export interface Step {
   jobFilter?: JobFilter;
   /** Jobs view: the column the table is sorted by. */
   jobSort?: JobSort;
+  /** Board: the column rows are sorted by, as "key:asc|desc" (see board.ts). */
+  boardSort?: string;
 }
 
-export type StepMode = 'query' | 'entries' | 'jobs';
-const MODES: readonly StepMode[] = ['query', 'entries', 'jobs'];
+export type StepMode = 'query' | 'entries' | 'jobs' | 'board';
+const MODES: readonly StepMode[] = ['query', 'entries', 'jobs', 'board'];
 
 export interface Trail {
   v: number;
@@ -414,7 +426,7 @@ export function timelineEligible(s: Step, cfg: ConfigSummary): boolean {
   return !!s.params?.some((p) => p.field === field && (s.paramValues?.[p.name] ?? '').trim() !== '');
 }
 
-export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel' | 'jobFilter' | 'jobSort'>>;
+export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel' | 'jobFilter' | 'jobSort' | 'boardSort'>>;
 
 /** Changes how the current step is shown; the same query, so no new step. */
 export function setStepView(t: Trail, patch: ViewSettings): Trail {
@@ -497,6 +509,7 @@ function isValidView(x: Step): boolean {
     (x.range === undefined || isValidRange(x.range)) &&
     (x.anchor === undefined || Number.isFinite(x.anchor)) &&
     (x.pattern === undefined || typeof x.pattern === 'string') &&
+    (x.boardSort === undefined || isBoardSort(x.boardSort)) &&
     isValidJobsView(x)
   );
 }

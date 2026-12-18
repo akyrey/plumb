@@ -121,3 +121,20 @@ timeline:
     end: { equals: { message: job.processed } }
     failed: { equals: { message: job.failed } }
     stuckAfter: 15m # Jobs explorer: a Job with no finish after this long is stuck
+
+# Endpoint health board (docs/adr/0006): the page plumb opens on. Per
+# Endpoint (the endpoint Canonical Field), request volume, 4xx and 5xx rates
+# (the status Canonical Field) and latency percentiles, from the Log Source
+# with one entry per Request. Remove the section to open on an empty query.
+board:
+  name: Endpoint health
+  source: usage
+  latency: { path: Latency, unit: ms }
+  trend: true # one more query for the per-Endpoint sparklines (scans the same bytes again)
+  failing: request-set-logs # opened on an Endpoint's failing Requests, as a Request Set
+  minRequests: 10 # Endpoints with fewer Requests are never flagged
+  thresholds: # flag an Endpoint above any of these (0 or absent: never)
+    serverErrorPercent: 2
+    clientErrorPercent: 15
+    p95Ms: 500
+    p99Ms: 1000

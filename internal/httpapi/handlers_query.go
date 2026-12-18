@@ -32,7 +32,16 @@ const (
 	ModeEntries   = "entries"
 	// ModeJobs lists Job lifecycle lines for the Jobs view (docs/adr/0005).
 	ModeJobs = "jobs"
+	// ModeBoard and ModeBoardTrend run the Endpoint health board (docs/adr/0006).
+	ModeBoard      = "board"
+	ModeBoardTrend = "board-trend"
 )
+
+// auxiliary reports whether a mode only supports the step's main query
+// (histogram, sparklines): it gets the full row limit and no history entry.
+func auxiliary(mode string) bool {
+	return mode == ModeHistogram || mode == ModeBoardTrend
+}
 
 // scope is where and when a query runs.
 type scope struct {
@@ -98,6 +107,13 @@ func compile(c *query.Compiler, in query.Input, mode string, span time.Duration)
 	case ModeHistogram:
 		bin := query.BinFor(span)
 		q, err := c.Histogram(in, bin)
+		return q, query.FormatBin(bin), err
+	case ModeBoard:
+		q, err := c.Board(in)
+		return q, "", err
+	case ModeBoardTrend:
+		bin := query.BinForBuckets(span, query.SparkBuckets)
+		q, err := c.BoardTrend(in, bin)
 		return q, query.FormatBin(bin), err
 	default:
 		return "", "", fmt.Errorf("unknown mode %q", mode)
@@ -169,7 +185,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	}
 	start, end := req.times()
 	limit := req.Limit
-	if req.Mode == ModeHistogram || req.Mode == ModeJobs {
+	if auxiliary(req.Mode) || req.Mode == ModeJobs {
 		limit = insights.MaxLimit
 	}
 	id, err := st.runner.Start(r.Context(), insights.Request{Query: q, LogGroups: logGroups(apps), Start: start, End: end, Limit: limit})
@@ -177,7 +193,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		failErr(w, err)
 		return
 	}
-	if req.Mode != ModeHistogram {
+	if !auxiliary(req.Mode) {
 		s.recordHistory(r.Context(), req, q)
 	}
 	ok(w, runResponse{QueryID: id, Query: q, Bin: bin})
@@ -298,6 +314,20 @@ type configSummary struct {
 	Queries         []config.SavedQuery              `json:"queries"`
 	RequestIDField  string                           `json:"requestIdField"`
 	Timeline        config.Timeline                  `json:"timeline"`
+	Board           *boardSummary                    `json:"board,omitempty"`
+}
+
+// boardSummary is the board plus the columns its rows are grouped by.
+type boardSummary struct {
+	config.Board
+	EndpointColumns []string `json:"endpointColumns"`
+}
+
+func summarizeBoard(cfg *config.Config) *boardSummary {
+	if cfg.Board == nil {
+		return nil
+	}
+	return &boardSummary{Board: *cfg.Board, EndpointColumns: cfg.EndpointParts()}
 }
 
 type guardrailsSummary struct {
@@ -324,5 +354,6 @@ func summarize(cfg *config.Config) configSummary {
 		Queries:        queries,
 		RequestIDField: RequestIDField,
 		Timeline:       cfg.Timeline,
+		Board:          summarizeBoard(cfg),
 	}
 }

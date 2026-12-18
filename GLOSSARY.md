@@ -45,3 +45,5 @@
 **Message Pattern**: A template that many Log Entries share once their variable parts (ids, numbers, times) are replaced by tokens such as `<*>`, found by Logs Insights' `pattern` command. Grouping by pattern counts the entries behind each template; showing a pattern's entries lists them. _Avoid_: cluster, signature.
 
 **Stuck Job**: A Job whose last attempt started but logged no finish or failure for longer than the team's threshold (`timeline.jobs.stuckAfter`, 15 minutes by default). It may have been killed, timed out silently, or still be running far too long.
+
+**Board**: The Endpoint health overview plumb opens on: per Endpoint, Request volume, error rates and latency over the selected Environment, Apps and time range, with Endpoints over the team's thresholds flagged. Declared once in the team config; each row opens a Trail. _Avoid_: dashboard.

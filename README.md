@@ -6,6 +6,7 @@ A local web UI for **CloudWatch Logs Insights** that makes it easy to drill down
 - **Typed parameters.** Saved Queries take `{{tenant}}`, `{{request}}` and similar, and plumb shows a small form to fill them in.
 - **Canonical Fields.** "Request id", "tenant" and others mean the same thing in Access, Usage and Application logs, even though each stores them under a different key. Click a request id anywhere and you get every entry of that Request, queued jobs included.
 - **A Trail of Drill-down steps** (filter, exclude, group by, group by Message Pattern, show entries, declared follow-ups, Request Sets). The Trail lives in the URL, so you can paste it to a teammate.
+- **An Endpoint health board** to start from: Requests, 5xx/4xx rates and latency percentiles per Endpoint, with the ones over the team's thresholds flagged.
 - **Live Tail** that starts from whatever step you're on.
 - **Cost safeguards.** plumb shows the bytes scanned for each query, applies a default time range, and asks before a long production query.
 
@@ -58,7 +59,7 @@ make build         # → bin/plumb (UI embedded)
 
    ```
    team-config/
-   ├── plumb.yaml          # log group pattern, Environments, Log Sources, Canonical Fields, guardrails
+   ├── plumb.yaml          # log group pattern, Environments, Log Sources, Canonical Fields, guardrails, board
    └── queries/*.yaml      # Saved Queries, one per file
    ```
 
@@ -76,6 +77,8 @@ make build         # → bin/plumb (UI embedded)
 
 | You want to… | Do this |
 |---|---|
+| See how the Endpoints are doing | plumb opens on the **Endpoint health board** (when `plumb.yaml` has a `board:` section): Requests, 5xx and 4xx share, p50/p95/p99 and a sparkline per Endpoint for the selected Environment, Apps and range. Figures over the team's thresholds are red. Click a column header to sort; the sort is in the link. **Bytes scanned** covers both of the board's queries. On production over more than the default range it waits for **Run board**. |
+| Drill into an Endpoint | On the board, click the Endpoint to open its entries in a new tab, or **N failing →** to collect its 5xx Requests and open their logs as a Request Set. **Write a query instead** swaps the board for an empty query. |
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
 | Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. |
@@ -89,7 +92,7 @@ make build         # → bin/plumb (UI embedded)
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
 | Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. Closing a tab's last step closes the tab. |
 | Work on several queries | Each Saved Query you click opens in its own **tab** above the Trail, so the one you were on keeps its steps. Click a tab to switch back, **✕** or middle-click to close it. Opening something from *History* or *Trails* also opens a tab. Each tab keeps its own Environment, Apps and time range, and the tabs are remembered in this browser. |
-| Start over | **+** (right of the tabs) opens an empty ad-hoc query in a new tab. It keeps the Environment, Apps and time range. |
+| Start over | **+** (right of the tabs) opens a new tab on the board (or an empty ad-hoc query when there is no board). It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
 | Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a value to filter on it, or a row to see the whole entry. |
@@ -148,6 +151,26 @@ timeline:
 ```
 
 The Jobs explorer uses `timeline.jobs` too: it runs one query for the Jobs' lifecycle lines and works out every figure in the browser ([ADR 0005](docs/adr/0005-jobs-view-from-projected-lifecycle-lines.md)). It reads at most 10,000 lines (about 5,000 attempts); past that it warns that the oldest Jobs are missing.
+
+### Endpoint health board
+
+The `board:` section of `plumb.yaml` sets up the board plumb opens on ([ADR 0006](docs/adr/0006-endpoint-health-board-is-declared-not-written.md)). plumb writes its queries from the `endpoint` and `status` Canonical Fields, which need a path in `source`.
+
+```yaml
+board:
+  name: Endpoint health            # optional
+  source: usage                    # Log Source with one entry per Request
+  latency: { path: Latency, unit: ms }   # s or ms
+  trend: true                      # sparklines: one more query, scanning the same bytes again
+  failing: request-set-logs        # Saved Query opened on an Endpoint's failing Requests (Request Set)
+  minRequests: 10                  # fewer Requests: never flagged
+  thresholds:                      # flag an Endpoint over any of these; leave one out to never flag it
+    serverErrorPercent: 2
+    clientErrorPercent: 15
+    p50Ms: 200
+    p95Ms: 500
+    p99Ms: 1000
+```
 
 The Environment, Apps and time range are never written into a query: plumb supplies them from the context.
 
