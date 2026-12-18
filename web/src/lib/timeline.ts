@@ -95,18 +95,23 @@ export interface BuildOptions {
   windowEnd?: number;
 }
 
-/** Same rules as the Log Source match in Go (fields.matches). */
-export function matches(entry: Record<string, unknown>, m: Match): boolean {
+type Getter = (entry: Record<string, unknown>, path: string) => unknown;
+
+/**
+ * Same rules as the Log Source match in Go (fields.matches). `get` reads a
+ * path: a lookup in parsed JSON by default, or a projected column.
+ */
+export function matches(entry: Record<string, unknown>, m: Match, get: Getter = lookup): boolean {
   for (const [path, want] of Object.entries(m.equals ?? {})) {
-    const v = lookup(entry, path);
+    const v = get(entry, path);
     if (v === undefined || stringify(v) !== want) return false;
   }
   for (const [path, prefix] of Object.entries(m.prefix ?? {})) {
-    const v = lookup(entry, path);
+    const v = get(entry, path);
     if (v === undefined || !stringify(v).startsWith(prefix)) return false;
   }
   return (m.present ?? []).every((path) => {
-    const v = lookup(entry, path);
+    const v = get(entry, path);
     return v !== undefined && v !== null;
   });
 }
@@ -127,7 +132,9 @@ export function parseTimestamp(s: string | undefined): number {
 
 // ---------------------------------------------------------------- lines
 
-type Role = 'start' | 'end' | 'failed' | null;
+/** What a Job lifecycle line marks. */
+export type JobRole = 'start' | 'end' | 'failed' | null;
+type Role = JobRole;
 
 interface Line {
   t: number;
@@ -207,7 +214,7 @@ function buildJobs(cfg: ConfigSummary, lines: Line[], windowEnd: number): Job[] 
 }
 
 /** Pairs start and finish lines (sorted by time) into attempts. */
-function attemptsOf(lines: Line[], windowEnd: number): Attempt[] {
+export function attemptsOf(lines: readonly Pick<Line, 't' | 'role'>[], windowEnd: number): Attempt[] {
   const attempts: Attempt[] = [];
   let open: number | null = null;
   const lastSeenAfter = (from: number, before = Infinity) =>
@@ -231,7 +238,7 @@ function attemptsOf(lines: Line[], windowEnd: number): Attempt[] {
 }
 
 /** Time of the first line after `after`: where an attempt whose start line is missing begins. */
-function firstLineAfter(lines: Line[], after: number, fallback: number): number {
+function firstLineAfter(lines: readonly Pick<Line, 't'>[], after: number, fallback: number): number {
   return lines.find((l) => l.t > after)?.t ?? fallback;
 }
 

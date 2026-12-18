@@ -298,6 +298,17 @@ class Session {
     this.update((t) => T.openTimeline(t, this.cfg, requestId, at));
   }
 
+  /** Opens the Jobs view over the current Environment, Apps and range, in a new tab. */
+  openJobs() {
+    if (!this.trail) return;
+    this.openTrail(T.newTrail(this.trail.ctx, T.jobsStep()));
+  }
+
+  /** From the Jobs view, lists the Jobs of one name. */
+  openJobName(name: string) {
+    this.update((t) => T.openJobName(t, name));
+  }
+
   /** Shows every entry of the Trail's Apps around time `at` (epoch ms), whatever the current filters. */
   openAround(at: number) {
     if (Number.isNaN(at)) return;
@@ -445,7 +456,8 @@ class Session {
         return;
       }
       this.run = { ...this.run, phase: 'running', query: res.query, range: scope };
-      const histPromise = post<RunResponse>('/api/runs', body(confirmed, 'histogram'))
+      // The Jobs view has no histogram: it would scan the same logs again (docs/adr/0005).
+      const histPromise = step.mode === 'jobs' ? Promise.resolve() : post<RunResponse>('/api/runs', body(confirmed, 'histogram'))
         .then((h) => {
           if (token !== this.#runToken) {
             this.#abandon(h.queryId);

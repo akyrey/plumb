@@ -90,9 +90,11 @@
           {#if !layout.collapsed('editor')}
             <Splitter panel="editor" axis="y" label="Resize query editor" measure={() => editorEl?.offsetHeight ?? 200} />
           {/if}
-          <Histogram />
-          {#if !layout.collapsed('histogram')}
-            <Splitter panel="histogram" axis="y" label="Resize histogram" measure={() => 110} />
+          {#if session.step?.mode !== 'jobs'}
+            <Histogram />
+            {#if !layout.collapsed('histogram')}
+              <Splitter panel="histogram" axis="y" label="Resize histogram" measure={() => 110} />
+            {/if}
           {/if}
           <Results />
           {#if session.tailOpen}

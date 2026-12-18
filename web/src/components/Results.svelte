@@ -10,6 +10,7 @@
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
   import TimelinePanel from './TimelinePanel.svelte';
+  import JobsPanel from './JobsPanel.svelte';
   import { layout } from '../lib/layout.svelte';
   import { timelineEligible } from '../lib/trail';
 
@@ -117,7 +118,11 @@
     <TimelinePanel {rows} {step} {limit} />
   {/if}
 
-  {#if rows.length}
+  {#if step.mode === 'jobs'}
+    {#if run.phase === 'done' || rows.length}
+      <JobsPanel rows={run.rows} {step} {limit} windowEnd={Math.min(Date.now(), run.range?.end ?? Date.now())} />
+    {/if}
+  {:else if rows.length}
     <div class="table-wrap">
       <DataTable
         {rows}

@@ -6,6 +6,7 @@ import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row,
 import { formatTime, type TimeRange } from './time';
 import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } from './timeline';
 import { commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
+import { JOB_FILTERS, NAME_SORT_KEYS, RUN_SORT_KEYS, type JobFilter, type JobSort } from './jobs';
 
 export const TRAIL_VERSION = 1;
 export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
@@ -53,8 +54,8 @@ export interface Step {
   paramValues?: Record<string, string>;
   sources: string[];
   filters: Filter[];
-  /** "entries" lists raw entries behind the step's filtering prefix. */
-  mode: 'query' | 'entries';
+  /** "entries" lists raw entries behind the step's filtering prefix; "jobs" their Jobs (docs/adr/0005). */
+  mode: StepMode;
   requestSet?: RequestSetInfo;
   limit?: number;
   /** How results are shown; table when absent (docs/adr/0004). */
@@ -69,7 +70,16 @@ export interface Step {
   range?: TimeRange;
   /** Time (epoch ms) of the entry the step was opened around; its row is selected when results arrive. */
   anchor?: number;
+  /** Jobs view: the job name drilled into; all names when absent. */
+  jobName?: string;
+  /** Jobs view: only stuck Jobs, or only Jobs with a failed attempt. */
+  jobFilter?: JobFilter;
+  /** Jobs view: the column the table is sorted by. */
+  jobSort?: JobSort;
 }
+
+export type StepMode = 'query' | 'entries' | 'jobs';
+const MODES: readonly StepMode[] = ['query', 'entries', 'jobs'];
 
 export interface Trail {
   v: number;
@@ -134,6 +144,7 @@ export function stepFromSaved(q: SavedQuery, paramValues: Record<string, string>
     filters: [],
     mode: 'query',
   };
+  if (q.view === 'jobs') return { ...step, mode: 'jobs', limit: INSIGHTS_ROW_LIMIT };
   return q.view === 'timeline' ? { ...step, view: 'timeline', limit: TIMELINE_LIMIT } : step;
 }
 
@@ -340,6 +351,19 @@ export function openTimeline(t: Trail, cfg: ConfigSummary, requestId: string, at
   });
 }
 
+// ---------------------------------------------------------------- jobs
+
+/** Every Job of the Trail's Environment, Apps and range (docs/adr/0005). */
+export function jobsStep(): Step {
+  return { id: newId(), label: 'Jobs', text: '', sources: [], filters: [], mode: 'jobs', limit: INSIGHTS_ROW_LIMIT };
+}
+
+/** Drill from the Jobs view into the Jobs of one name: the same query, so it comes from the cache. */
+export function openJobName(t: Trail, name: string): Trail {
+  const s = current(t);
+  return push(t, { ...s, id: newId(), label: `Jobs · ${name}`, jobName: name, jobSort: undefined });
+}
+
 // ---------------------------------------------------------------- around
 
 /**
@@ -369,7 +393,7 @@ export function timelineEligible(s: Step, cfg: ConfigSummary): boolean {
   return !!s.params?.some((p) => p.field === field && (s.paramValues?.[p.name] ?? '').trim() !== '');
 }
 
-export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel'>>;
+export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel' | 'jobFilter' | 'jobSort'>>;
 
 /** Changes how the current step is shown; the same query, so no new step. */
 export function setStepView(t: Trail, patch: ViewSettings): Trail {
@@ -450,7 +474,19 @@ function isValidView(x: Step): boolean {
     optionalIn(x.sort, SORT_KEYS) &&
     optionalIn(x.minLevel, MIN_LEVELS) &&
     (x.range === undefined || isValidRange(x.range)) &&
-    (x.anchor === undefined || Number.isFinite(x.anchor))
+    (x.anchor === undefined || Number.isFinite(x.anchor)) &&
+    isValidJobsView(x)
+  );
+}
+
+const JOB_SORT_KEYS: readonly string[] = [...NAME_SORT_KEYS, ...RUN_SORT_KEYS];
+
+function isValidJobsView(x: Step): boolean {
+  const sort = x.jobSort;
+  return (
+    (x.jobName === undefined || typeof x.jobName === 'string') &&
+    optionalIn(x.jobFilter, JOB_FILTERS) &&
+    (sort === undefined || (!!sort && JOB_SORT_KEYS.includes(sort.key) && typeof sort.desc === 'boolean'))
   );
 }
 
@@ -471,7 +507,7 @@ function isValidStep(s: unknown): s is Step {
     isStringArray(x.sources) &&
     Array.isArray(x.filters) &&
     x.filters.every(isValidFilter) &&
-    (x.mode === 'query' || x.mode === 'entries') &&
+    MODES.includes(x.mode) &&
     isValidView(x)
   );
 }
