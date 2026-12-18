@@ -194,6 +194,7 @@ func newServer(ctx context.Context, f serveFlags, dir string, shell desktopHooks
 	deps.Token = os.Getenv(devTokenEnvVar)
 	deps.OpenURL = shell.openURL
 	deps.ExtraHead = shell.extraHead
+	deps.Version = version
 	srv, err := httpapi.New(deps)
 	if err != nil {
 		closeStore()

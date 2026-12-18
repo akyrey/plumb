@@ -35,7 +35,7 @@
 </script>
 
 <header>
-  <div class="brand"><span class="logo">⟂</span> plumb</div>
+  <div class="brand"><span class="logo">⟂</span> plumb<span class="version" title="plumb version" data-testid="version">{boot.version}</span></div>
   {#if ctx}
     <label class="env" class:danger={session.danger}>
       <span class="muted">Environment</span>
@@ -71,6 +71,7 @@
   }
   .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 4px; }
   .logo { color: var(--accent); }
+  .version { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
   label.env { display: flex; align-items: center; gap: 6px; }
   label.env.danger select { border-color: var(--danger); background: var(--danger); color: #fff; font-weight: 600; }
   .spacer { flex: 1; }

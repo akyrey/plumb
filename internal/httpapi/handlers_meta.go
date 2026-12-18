@@ -19,6 +19,7 @@ import (
 )
 
 type bootstrap struct {
+	Version       string           `json:"version"`
 	Identity      *awsx.Identity   `json:"identity,omitempty"`
 	IdentityError *errorBody       `json:"identityError,omitempty"`
 	CanSignIn     bool             `json:"canSignIn"`
@@ -50,6 +51,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		out.ConfigError = err.Error()
 	}
 	out.Config = summarize(s.state().cfg)
+	out.Version = s.deps.Version
 	out.CanSignIn = s.deps.Auth != nil
 	out.CanConfigure = s.canConfigure()
 	out.AWSSession = s.syncConnection(r.Context())

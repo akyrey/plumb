@@ -66,6 +66,8 @@ type Deps struct {
 	// ExtraHead is markup appended to index.html's <head>. The desktop app
 	// uses it to load its webview runtime.
 	ExtraHead string
+	// Version is the running build's version, shown in the UI.
+	Version string
 }
 
 // state is everything derived from one loaded team config.

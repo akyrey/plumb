@@ -115,6 +115,8 @@ export interface LoginStatus {
 }
 
 export interface Bootstrap {
+  /** The running build's version ("dev" for local builds). */
+  version: string;
   identity?: Identity;
   identityError?: ApiErrorBody;
   /** True when plumb can sign in to AWS SSO (false in demo mode). */

@@ -86,6 +86,19 @@ func TestBootstrapSaysWhetherSignInIsAvailable(t *testing.T) {
 	}
 }
 
+func TestBootstrapReportsTheVersion(t *testing.T) {
+	h := newHarness(t, nil)
+	h.srv.deps.Version = "v1.2.3"
+	_, env := h.do("GET", "/api/bootstrap", nil)
+	var b struct{ Version string }
+	if err := json.Unmarshal(env.Data, &b); err != nil {
+		t.Fatal(err)
+	}
+	if b.Version != "v1.2.3" {
+		t.Errorf("version = %q, want v1.2.3", b.Version)
+	}
+}
+
 func TestAuthEndpointsWithoutAuth(t *testing.T) {
 	h := newHarness(t, nil)
 	h.srv.deps.Auth = nil
