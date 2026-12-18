@@ -224,3 +224,12 @@ func TestCommandNameWhitespace(t *testing.T) {
 		t.Errorf("regex after newline-like not respected: %q", got)
 	}
 }
+
+func TestBinForBuckets(t *testing.T) {
+	if got := BinForBuckets(time.Hour, SparkBuckets); got != 5*time.Minute {
+		t.Errorf("1h in %d buckets = %v, want 5m", SparkBuckets, got)
+	}
+	if got := BinFor(time.Hour); got != time.Minute {
+		t.Errorf("BinFor(1h) = %v, want 1m", got)
+	}
+}

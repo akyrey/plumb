@@ -8,6 +8,10 @@ import (
 // TargetBuckets is roughly how many histogram bars to aim for.
 const TargetBuckets = 60
 
+// SparkBuckets is roughly how many points a board sparkline aims for: few
+// enough that a quiet Endpoint still draws a line, not a row of spikes.
+const SparkBuckets = 24
+
 var niceBins = []time.Duration{
 	time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second,
 	time.Minute, 5 * time.Minute, 10 * time.Minute, 30 * time.Minute,
@@ -16,8 +20,13 @@ var niceBins = []time.Duration{
 
 // BinFor picks the smallest "nice" bin giving at most TargetBuckets bars.
 func BinFor(span time.Duration) time.Duration {
+	return BinForBuckets(span, TargetBuckets)
+}
+
+// BinForBuckets picks the smallest "nice" bin giving at most n buckets.
+func BinForBuckets(span time.Duration, n int64) time.Duration {
 	for _, b := range niceBins {
-		if span/b <= TargetBuckets {
+		if int64(span/b) <= n {
 			return b
 		}
 	}

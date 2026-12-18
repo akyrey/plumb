@@ -107,7 +107,7 @@ func compile(c *query.Compiler, in query.Input, mode string, span time.Duration)
 		q, err := c.Board(in)
 		return q, "", err
 	case ModeBoardTrend:
-		bin := query.BinFor(span)
+		bin := query.BinForBuckets(span, query.SparkBuckets)
 		q, err := c.BoardTrend(in, bin)
 		return q, query.FormatBin(bin), err
 	default:

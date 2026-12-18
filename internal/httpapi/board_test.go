@@ -51,7 +51,7 @@ func TestRunBoardModes(t *testing.T) {
 	rec, env = h.do("POST", "/api/runs", scopeBody("production", hour, map[string]any{"input": in, "mode": ModeBoardTrend}))
 	run = runResponse{}
 	json.Unmarshal(env.Data, &run)
-	if rec.Code != 200 || run.Bin != "1m" || !strings.Contains(run.Query, "bin(1m)") || !strings.Contains(run.Query, "server_errors") {
+	if rec.Code != 200 || run.Bin != "5m" || !strings.Contains(run.Query, "bin(5m)") || !strings.Contains(run.Query, "server_errors") {
 		t.Errorf("trend = %d %+v", rec.Code, run)
 	}
 
