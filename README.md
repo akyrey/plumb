@@ -82,6 +82,7 @@ make build         # → bin/plumb (UI embedded)
 | Reload the team config | **⚙ → Reload config** re-reads plumb.yaml and the Saved Queries (after a `git pull`, say) and lists the log groups again. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
+| See which values are common | The **Fields** panel left of a table of entries counts the top values of the Log Source, the Canonical Fields and the level among the loaded rows (bars show the share, **N more** lists the rest, *missing* counts rows without the field). Click a value for **Filter** / **Exclude**; add any JSON path at the bottom. Counts cover only the loaded rows, never an extra query; plumb says so when the row limit cut the result. Live Tail has the panel too. |
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
 | Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |

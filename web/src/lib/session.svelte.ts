@@ -267,10 +267,19 @@ class Session {
     this.update((t) => T.addFilter(t, this.cfg, f));
   }
 
+  /** A Log Source facet's Filter / Exclude: change the step's Log Sources. */
+  narrowSources(source: string, op: 'eq' | 'neq') {
+    const trail = this.trail;
+    if (!trail) return;
+    const next = T.narrowSources(trail, this.cfg, source, op);
+    if (next === trail) this.notify(`Can't ${op === 'eq' ? 'filter on' : 'exclude'} Log Source ${source} here`, 'error');
+    else this.setTrail(next, { push: true });
+  }
+
   groupBy(path: string, source?: string) {
     const step = this.step;
     if (!step) return;
-    const canonical = T.canonicalFor(this.cfg, path, source ? [source] : step.sources) ?? (this.cfg.canonicalFields[path] ? path : undefined);
+    const canonical = T.canonicalOf(this.cfg, path, source ? [source] : step.sources);
     try {
       this.update((t) => T.groupBy(t, this.cfg, canonical ?? path, !canonical));
     } catch (err) {

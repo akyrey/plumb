@@ -428,3 +428,23 @@ test('stacks the Requests of a Request Set and drills into one', async ({ page }
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
   await expect(panel).toContainText(/Request \S+/, { timeout: 15_000 });
 });
+
+test('filters on a value picked from the field facets', async ({ page }) => {
+  // Facets cover raw entries: an ad-hoc query lists them from every Log Source.
+  await page.getByTestId('new-query').click();
+  await page.getByTestId('run').first().click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+  const facet = page.getByTestId('facets').getByTestId('facet-execution_context');
+  await expect(facet).toBeVisible();
+  const first = facet.locator('button.value').first();
+  const value = (await first.locator('.name').innerText()).trim();
+  await first.click();
+  const menu = page.getByTestId('value-menu');
+  await expect(menu).toContainText('Execution Context');
+  await menu.getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(page.getByTestId('filters')).toContainText(`Execution Context = ${value}`);
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+  // After the new step runs, the facet holds only the chosen value.
+  await expect(facet.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
+  await expect(facet).toContainText(value);
+});

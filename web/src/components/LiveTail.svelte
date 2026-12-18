@@ -6,6 +6,7 @@
   import type { TailEvent, TailTranslation, ApiErrorBody } from '../lib/types';
   import DataTable from './DataTable.svelte';
   import EntryDetail from './EntryDetail.svelte';
+  import FacetsPanel from './FacetsPanel.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import MultiPicker from './MultiPicker.svelte';
   import { isChecked } from '../lib/selection';
@@ -138,6 +139,7 @@
   {#if error}<div class="err-box">{error}</div>{/if}
   {#if rows.length}
     <div class="table-wrap">
+      <FacetsPanel {rows} note={events.length >= MAX_EVENTS ? `Counts cover the latest ${MAX_EVENTS} entries.` : ''} />
       <DataTable
         {rows}
         {columns}

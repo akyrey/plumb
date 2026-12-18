@@ -6,6 +6,7 @@
   import Chart from './Chart.svelte';
   import DataTable from './DataTable.svelte';
   import EntryDetail from './EntryDetail.svelte';
+  import FacetsPanel from './FacetsPanel.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
@@ -49,6 +50,9 @@
   });
 
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
+  // Facets count only the loaded rows: say so when the row limit cut the result.
+  const matched = $derived(Math.max(rows.length, run.stats?.recordsMatched ?? 0));
+  const facetNote = $derived(rows.length >= limit ? `Counts cover the ${formatCount(rows.length)} loaded rows, not all ${formatCount(matched)} matches.` : '');
 
   function exportAs(kind: 'csv' | 'json') {
     const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
@@ -119,6 +123,7 @@
 
   {#if rows.length}
     <div class="table-wrap">
+      {#if entries}<FacetsPanel {rows} note={facetNote} />{/if}
       <DataTable
         {rows}
         {columns}

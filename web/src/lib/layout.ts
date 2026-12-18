@@ -3,7 +3,7 @@
  * resizable ones are. Persisted in localStorage by layout.svelte.ts.
  */
 
-export type PanelId = 'sidebar' | 'editor' | 'histogram' | 'series' | 'detail' | 'tail' | 'timeline';
+export type PanelId = 'sidebar' | 'editor' | 'histogram' | 'series' | 'detail' | 'tail' | 'timeline' | 'facets';
 
 export interface SizeSpec {
   /** Pixels; null means "natural size" (only for panels that support it). */
@@ -21,6 +21,7 @@ export const SIZE_SPECS: Record<PanelId, SizeSpec> = {
   detail: { initial: 480, min: 260, maxFraction: 0.75 },
   tail: { initial: 280, min: 100, maxFraction: 0.8 },
   timeline: { initial: 260, min: 80, maxFraction: 0.75 },
+  facets: { initial: 240, min: 160, maxFraction: 0.4 },
 };
 
 export const PANEL_IDS = Object.keys(SIZE_SPECS) as PanelId[];
