@@ -92,6 +92,7 @@ make build         # → bin/plumb (UI embedded)
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
 | Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. Closing a tab's last step closes the tab. |
 | Work on several queries | Each Saved Query you click opens in its own **tab** above the Trail, so the one you were on keeps its steps. Click a tab to switch back, **✕** or middle-click to close it. Opening something from *History* or *Trails* also opens a tab. Each tab keeps its own Environment, Apps and time range, and the tabs are remembered in this browser. |
+| Jump anywhere | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> (or **Search** in the header) opens the command palette. Type to find Saved Queries, saved Trails, History, the board and the Jobs explorer. Paste a value to look it up: a UUID opens that Request's Timeline (or a Job's entries), a number a Tenant or Status, other values any Canonical Field that can hold them. Each opens in a new tab over the current Environment, Apps and time range. |
 | Start over | **+** (right of the tabs) opens a new tab on the board (or an empty ad-hoc query when there is no board). It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
@@ -104,7 +105,7 @@ make build         # → bin/plumb (UI embedded)
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
 | Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **⚙ → Reset layout** restores everything. The layout is remembered per browser. |
 
-Shortcuts: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query; <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> closes the current step. In the desktop app, <kbd>⌘</kbd> + <kbd>N</kbd> starts a new query and <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> closes the window. In a browser, Chrome and Safari keep <kbd>⌘</kbd> + <kbd>W</kbd> for closing the tab, so middle-click the breadcrumb instead.
+Shortcuts: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> opens the command palette; <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs the query; <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> closes the current step. In the desktop app, <kbd>⌘</kbd> + <kbd>N</kbd> starts a new query and <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> closes the window. In a browser, Chrome and Safari keep <kbd>⌘</kbd> + <kbd>W</kbd> for closing the tab, so middle-click the breadcrumb instead.
 
 ### Writing Saved Queries
 

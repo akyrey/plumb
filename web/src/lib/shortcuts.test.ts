@@ -26,3 +26,20 @@ describe('shortcutFor', () => {
     expect(shortcutFor(key('q', { metaKey: true }))).toBeNull();
   });
 });
+
+describe('shortcutFor the command palette', () => {
+  it('maps Cmd+K and Ctrl+K to opening the palette', () => {
+    expect(shortcutFor(key('k', { metaKey: true }))).toBe('palette');
+    expect(shortcutFor(key('K', { ctrlKey: true }))).toBe('palette');
+  });
+
+  it('leaves Cmd+W to the desktop menu but still handles Cmd+K there', () => {
+    expect(shortcutFor(key('w', { metaKey: true }), true)).toBeNull();
+    expect(shortcutFor(key('k', { metaKey: true }), true)).toBe('palette');
+  });
+
+  it('ignores K without a modifier or with extra modifiers', () => {
+    expect(shortcutFor(key('k'))).toBeNull();
+    expect(shortcutFor(key('k', { metaKey: true, shiftKey: true }))).toBeNull();
+  });
+});

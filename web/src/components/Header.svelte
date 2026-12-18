@@ -49,6 +49,9 @@
     <RangePicker />
   {/if}
   <div class="spacer"></div>
+  {#if ctx}
+    <button class="ghost" title="Search queries, Trails and History, or look up a value (⌘K / Ctrl+K)" onclick={() => (session.paletteOpen = true)} data-testid="open-palette">Search <kbd>⌘K</kbd></button>
+  {/if}
   {#if identity}
     <span class="identity" title={identity.arn}>
       <span class="dot ok"></span>{roleName} · {identity.account} · {identity.region}

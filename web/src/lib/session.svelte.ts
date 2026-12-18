@@ -93,6 +93,7 @@ class Session {
   awsSettingsOpen = $state(false);
   /** True while the team config (plumb.yaml) dialog is open. */
   teamConfigOpen = $state(false);
+  paletteOpen = $state(false);
   busy = $state('');
 
   #runToken = 0;
@@ -340,6 +341,25 @@ class Session {
   openTimeline(requestId: string, at: number) {
     if (!requestId || Number.isNaN(at)) return;
     this.update((t) => T.openTimeline(t, this.cfg, requestId, at));
+  }
+
+  /** Opens an empty ad-hoc query in a new tab, keeping Environment, Apps and range. */
+  openBlank() {
+    if (!this.trail) return;
+    this.openTrail(T.newTrail(this.trail.ctx, T.adHocStep()));
+  }
+
+  /** Opens the Endpoint health board in a new tab, when the team has one. */
+  openBoard() {
+    const board = this.boot?.config.board;
+    if (!this.trail || !board) return;
+    this.openTrail(T.newTrail(this.trail.ctx, Board.boardStep(board)));
+  }
+
+  /** Finds one value from every Log Source in a new tab: its entries, or a Request's Timeline. */
+  openFind(f: Filter, timeline: boolean) {
+    if (!this.trail) return;
+    this.openTrail(T.newTrail(this.trail.ctx, T.findStep(this.cfg, f, timeline)));
   }
 
   /** Opens the Jobs view over the current Environment, Apps and range, in a new tab. */

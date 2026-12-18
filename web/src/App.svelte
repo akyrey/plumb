@@ -16,6 +16,7 @@
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import TeamConfigDialog from './components/TeamConfigDialog.svelte';
   import Board from './components/Board.svelte';
+  import CommandPalette from './components/CommandPalette.svelte';
   import { layout } from './lib/layout.svelte';
   import { installShortcuts } from './lib/shortcuts';
   import { isDesktop } from './lib/shell';
@@ -26,7 +27,11 @@
 
   onMount(() => {
     session.init();
-    return installShortcuts(window, { closeStep: () => session.closeStep(), newQuery: () => session.newQuery() }, isDesktop());
+    return installShortcuts(
+      window,
+      { closeStep: () => session.closeStep(), newQuery: () => session.newQuery(), palette: () => (session.paletteOpen = !!session.trail) },
+      isDesktop(),
+    );
   });
 
   const boot = $derived(session.boot);
@@ -122,6 +127,7 @@
   <Overlays />
   {#if session.awsSettingsOpen}<AwsSessionsDialog />{/if}
   {#if session.teamConfigOpen}<TeamConfigDialog />{/if}
+  {#if session.paletteOpen}<CommandPalette />{/if}
 </div>
 
 <style>

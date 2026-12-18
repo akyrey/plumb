@@ -549,3 +549,37 @@ test('explores Jobs per name, drills into stuck ones and opens a Request Timelin
   await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('timeline-panel')).toContainText('job.processing');
 });
+
+test('opens Saved Queries and looks up a pasted value from the command palette', async ({ page }) => {
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
+  const before = await tabs.count();
+
+  // ⌘K / Ctrl+K, then a number: its integer fields come first; pick the Tenant.
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByTestId('palette');
+  await expect(palette).toBeVisible();
+  await page.getByTestId('palette-input').fill('35');
+  await expect(palette.getByTestId('palette-item').first()).toContainText(' = 35');
+  await palette.getByTestId('palette-item').filter({ hasText: 'Tenant = 35' }).click();
+  await expect(palette).toBeHidden();
+  await expect(tabs).toHaveCount(before + 1);
+  await expect(page.getByTestId('filters')).toContainText('Tenant = 35');
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+
+  // The header button, then a Saved Query by name, picked with the arrow keys.
+  await page.getByTestId('open-palette').click();
+  await page.getByTestId('palette-input').fill('errors endpoint');
+  await expect(palette.getByTestId('palette-item').first()).toContainText('Server errors by endpoint');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(tabs).toHaveCount(before + 2);
+  await expect(page.getByTestId('results-table')).toContainText('errors', { timeout: 15_000 });
+
+  // Escape closes it without opening anything.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeHidden();
+  await expect(tabs).toHaveCount(before + 2);
+});

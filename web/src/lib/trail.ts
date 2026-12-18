@@ -384,6 +384,16 @@ export function openTimeline(t: Trail, cfg: ConfigSummary, requestId: string, at
   });
 }
 
+/**
+ * A first step that finds one value from every Log Source (the command
+ * palette): its entries, or, for a Request, its Timeline over the Trail range.
+ */
+export function findStep(cfg: ConfigSummary, f: Filter, timeline: boolean): Step {
+  const base: Step = { ...adHocStep(), label: describeFilter(cfg, f), filters: [f] };
+  if (!timeline) return base;
+  return { ...base, label: `Timeline · ${f.values[0]}`, text: TIMELINE_TEXT, view: 'timeline', limit: TIMELINE_LIMIT };
+}
+
 // ---------------------------------------------------------------- jobs
 
 /** Every Job of the Trail's Environment, Apps and range (docs/adr/0005). */
