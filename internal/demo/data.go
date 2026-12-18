@@ -102,11 +102,9 @@ func request(rng *rand.Rand, env, app string, t time.Time) []Event {
 	tenant := tenants[rng.IntN(len(tenants))]
 	client := clients[rng.IntN(len(clients))]
 	user := userIDs[rng.IntN(len(userIDs))]
-	status := pickStatus(rng, rt)
-	latency := 20 + rng.Float64()*180
-	if rt.name == "api.v1.orders.store" {
-		latency *= 4
-	}
+	prof := profiles[rt.name]
+	status := prof.status(rng.IntN(permille))
+	latency := prof.latency(rng.Float64())
 	e := &emitter{t: t}
 	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
 	if user != "" {
@@ -127,20 +125,6 @@ func request(rng *rand.Rand, env, app string, t time.Time) []Event {
 	e.add(group, ms(latency), accessLine(env, rt, user, latency, status, reqID, rng))
 	e.add(group, ms(latency+1), usageLine(env, client, tenant, latency, status, reqID, rt, rng))
 	return e.events
-}
-
-func pickStatus(rng *rand.Rand, rt route) int {
-	switch roll := rng.IntN(100); {
-	case roll < 4:
-		return 500
-	case roll < 6 && rt.name == "api.v1.cart.items.store":
-		return 503
-	case roll < 12:
-		return 422
-	case roll < 15:
-		return 404
-	}
-	return 200
 }
 
 func ms(v float64) time.Duration {
