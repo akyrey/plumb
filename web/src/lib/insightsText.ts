@@ -38,6 +38,14 @@ export function hasStats(q: string): boolean {
   return splitPipeline(q).some((c) => commandName(c) === 'stats');
 }
 
+/** Commands that turn entries into other rows: stats, and pattern (Message Patterns). */
+export const AGGREGATING: ReadonlySet<string> = new Set(['stats', 'pattern']);
+
+/** Whether the query aggregates its entries (stats or pattern) instead of listing them. */
+export function isAggregating(q: string): boolean {
+  return splitPipeline(q).some((c) => AGGREGATING.has(commandName(c)));
+}
+
 /** Splits on commas not inside parentheses or quotes. */
 function splitTopLevel(s: string): string[] {
   const out: string[] = [];

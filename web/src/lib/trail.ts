@@ -5,7 +5,7 @@
 import type { CanonicalField, ConfigSummary, Filter, Op, Param, QueryInput, Row, SavedQuery, StepView } from './types';
 import { formatTime, type TimeRange } from './time';
 import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } from './timeline';
-import { commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
+import { AGGREGATING, commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
 import { JOB_FILTERS, NAME_SORT_KEYS, RUN_SORT_KEYS, type JobFilter, type JobSort } from './jobs';
 
 export const TRAIL_VERSION = 1;
@@ -285,9 +285,6 @@ function pathsFor(cfg: ConfigSummary, name: string, sources: string[]): string[]
   }
   return out;
 }
-
-/** Commands that turn entries into other rows: stats, and pattern (Message Patterns). */
-const AGGREGATING = new Set(['stats', 'pattern']);
 
 /**
  * The filtering commands of a step's text (before the first stats or pattern), kept

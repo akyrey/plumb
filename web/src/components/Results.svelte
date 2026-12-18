@@ -7,6 +7,7 @@
   import DataTable from './DataTable.svelte';
   import EntryDetail from './EntryDetail.svelte';
   import FacetsPanel from './FacetsPanel.svelte';
+  import { showsFacets, withStepSource } from '../lib/facets';
   import CollapseButton from './CollapseButton.svelte';
   import SignIn from './SignIn.svelte';
   import Splitter from './Splitter.svelte';
@@ -63,6 +64,9 @@
   const selectedRow = $derived(session.selected === null ? null : rows[session.selected]);
   // Facets count only the loaded rows: say so when the row limit cut the result.
   const matched = $derived(Math.max(rows.length, run.stats?.recordsMatched ?? 0));
+  // Entries, and the columns of a query ending in `fields` (D53); never stats or pattern rows.
+  const facetsShown = $derived(showsFacets(run.rows, step.text));
+  const facetRows = $derived(withStepSource(rows, step.sources));
   const facetNote = $derived(rows.length >= limit ? `Counts cover the ${formatCount(rows.length)} loaded rows, not all ${formatCount(matched)} matches.` : '');
 
   function exportAs(kind: 'csv' | 'json') {
@@ -150,7 +154,7 @@
     <PatternTable rows={run.rows} field={step.pattern!} onentries={(tpl) => session.showPatternEntries(tpl)} />
   {:else if rows.length}
     <div class="table-wrap">
-      {#if entries}<FacetsPanel {rows} note={facetNote} />{/if}
+      {#if facetsShown}<FacetsPanel rows={facetRows} note={facetNote} />{/if}
       <DataTable
         {rows}
         {columns}

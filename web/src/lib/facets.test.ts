@@ -12,6 +12,8 @@ import {
   withFacetPath,
   withoutFacetPath,
   type FacetSpec,
+  showsFacets,
+  withStepSource,
 } from './facets';
 
 const cfg: ConfigSummary = {
@@ -147,5 +149,89 @@ describe('stored facet paths', () => {
     expect(withFacetPath(['a'], 'a')).toEqual(['a']);
     expect(withFacetPath(['a'], '  ')).toEqual(['a']);
     expect(withoutFacetPath(['a', 'b'], 'a')).toEqual(['b']);
+  });
+});
+
+// A Saved Query ending in `fields` returns its columns, not @message: no parsed
+// entry and no Log Source on the row.
+const projected = prepare([
+  { '@timestamp': '2026-12-11 10:00:00.000', level_name: 'ERROR', message: 'Payment declined', 'extra.tenantId': '35', 'extra.request_id': 'r1', 'extra.kind': 'WEB' },
+  { '@timestamp': '2026-12-11 10:00:01.000', level_name: 'ERROR', message: 'Payment declined', 'extra.tenantId': '7', 'extra.request_id': 'r2', 'extra.kind': 'TASK' },
+  { '@timestamp': '2026-12-11 10:00:02.000', level_name: 'CRITICAL', message: 'Out of memory', 'extra.request_id': 'r3', 'extra.kind': 'TASK' },
+]);
+
+describe('facets of projected rows (a query ending in fields)', () => {
+  it('reads a Canonical Field from the column named after one of its paths', () => {
+    const tenant = computeFacet(cfg, spec(facetSpecs(cfg, projected, []), 'tenant'), projected);
+    expect(tenant.values).toEqual([
+      { value: '35', count: 1 },
+      { value: '7', count: 1 },
+    ]);
+    expect(tenant.missing).toBe(1);
+  });
+
+  it('offers the level from its column', () => {
+    const level = spec(facetSpecs(cfg, projected, []), 'level_name');
+    expect(level).toMatchObject({ label: 'Level', kind: 'raw' });
+    expect(computeFacet(cfg, level, projected).values[0]).toEqual({ value: 'ERROR', count: 2 });
+  });
+
+  it('offers every other projected column, but not timestamps, request ids or columns a Canonical Field covers', () => {
+    const keys = facetSpecs(cfg, projected, []).map((s) => s.key);
+    expect(keys).toContain('message');
+    expect(keys).toContain('extra.kind');
+    expect(keys).not.toContain('@timestamp');
+    expect(keys).not.toContain('extra.request_id');
+    expect(keys).not.toContain('extra.tenantId');
+    const message = spec(facetSpecs(cfg, projected, []), 'message');
+    expect(message).toMatchObject({ label: 'message', kind: 'raw' });
+    expect(message.removable).toBeFalsy();
+  });
+
+  it('offers no column facets for raw entries, which have a JSON message', () => {
+    const keys = facetSpecs(cfg, rows, []).map((s) => s.key);
+    expect(keys).not.toContain('@message');
+    expect(keys).not.toContain('@timestamp');
+  });
+
+  it('drops facets the projection has no column for', () => {
+    const keys = computeFacets(cfg, facetSpecs(cfg, projected, []), projected).map((f) => f.spec.key);
+    expect(keys).not.toContain('status');
+    expect(keys).not.toContain('endpoint');
+    expect(keys).not.toContain(SOURCE_FACET.key);
+  });
+});
+
+describe('withStepSource', () => {
+  it('gives rows without a Log Source the step’s only one', () => {
+    const out = withStepSource(projected, ['application']);
+    expect(out.every((r) => r.source === 'application')).toBe(true);
+    expect(projected[0].source).toBe('');
+    const src = computeFacet(cfg, SOURCE_FACET, out);
+    expect(src.values).toEqual([{ value: 'application', count: 3 }]);
+  });
+
+  it('leaves rows alone when the step reads several Log Sources, or the row has its own', () => {
+    expect(withStepSource(projected, ['application', 'usage'])).toBe(projected);
+    expect(withStepSource(projected, [])).toBe(projected);
+    expect(withStepSource(rows, ['application'])[0].source).toBe('usage');
+  });
+});
+
+describe('showsFacets', () => {
+  it('shows facets for entries and for projected rows, not for aggregated ones', () => {
+    expect(showsFacets(projected.map((r) => r.raw), 'filter level >= 400 | fields level_name, message')).toBe(true);
+    expect(showsFacets(rows.map((r) => r.raw), 'stats count(*) by bin(5m)')).toBe(true);
+    expect(showsFacets([{ route: 'x', errors: '3' }], 'filter status >= 500 | stats count(*) as errors by route')).toBe(false);
+    expect(showsFacets([{ '@pattern': 'a <*>' }], 'filter 1 | pattern @message')).toBe(false);
+    expect(showsFacets([], 'fields message')).toBe(false);
+  });
+});
+
+describe('facets of projected rows with a known Log Source', () => {
+  it('read only that source’s path for a Canonical Field', () => {
+    const usageOnly = withStepSource(prepare([{ 'extra.tenantId': '35', TenantId: '9' }]), ['usage']);
+    const tenant = computeFacet(cfg, spec(facetSpecs(cfg, usageOnly, []), 'tenant'), usageOnly);
+    expect(tenant.values).toEqual([{ value: '9', count: 1 }]);
   });
 });

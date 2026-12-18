@@ -1,9 +1,10 @@
 // Field facets: the most frequent values of useful fields among the rows
 // already loaded, counted in the browser (no extra Insights query).
 
-import type { ConfigSummary } from './types';
+import type { ConfigSummary, Row } from './types';
 import { lookup, stringify } from './json';
-import { SOURCE, type DisplayRow } from './results';
+import { isAggregating } from './insightsText';
+import { isEntries, SOURCE, type DisplayRow } from './results';
 
 /** canonical: a Canonical Field; source: the Log Source; raw: a JSON path. */
 export type FacetKind = 'canonical' | 'source' | 'raw';
@@ -40,6 +41,32 @@ export const SOURCE_FACET: FacetSpec = { key: SOURCE, label: 'Log Source', kind:
 /** Monolog writes the level by name or by number. */
 const LEVEL_PATHS = ['level_name', 'level'];
 
+/** Insights' own columns, and ours, never worth a facet of their own. */
+const META_COLUMN = /^@/;
+
+/**
+ * Whether a result gets facets: raw entries, or the columns a query ending in
+ * `fields` projects (anything not aggregated by stats or pattern).
+ */
+export function showsFacets(rows: readonly Row[], text: string): boolean {
+  return rows.length > 0 && (isEntries([...rows]) || !isAggregating(text));
+}
+
+/**
+ * Rows without a Log Source (projected rows carry no @message to classify)
+ * take the step's, when it reads only one; rows are returned unchanged otherwise.
+ */
+export function withStepSource(rows: DisplayRow[], sources: readonly string[]): DisplayRow[] {
+  if (sources.length !== 1 || rows.every((r) => r.source)) return rows;
+  return rows.map((r) => (r.source ? r : { ...r, source: sources[0] }));
+}
+
+/** A row's value at a path: from its parsed entry, else from a projected column of that name. */
+function valueAt(row: DisplayRow, path: string): string {
+  if (row.entry) return stringify(lookup(row.entry, path));
+  return row.raw[path] ?? '';
+}
+
 /** Canonical Fields worth a facet: not the request id (unique per Request) nor the parts of a composite field. */
 function canonicalSpecs(cfg: ConfigSummary): FacetSpec[] {
   const parts = new Set(Object.values(cfg.canonicalFields).flatMap((f) => f.composite ?? []));
@@ -49,14 +76,32 @@ function canonicalSpecs(cfg: ConfigSummary): FacetSpec[] {
 }
 
 function levelSpec(rows: readonly DisplayRow[]): FacetSpec | null {
-  const path = LEVEL_PATHS.find((p) => rows.some((r) => r.entry && lookup(r.entry, p) !== undefined));
+  const path = LEVEL_PATHS.find((p) => rows.some((r) => valueAt(r, p) !== ''));
   return path ? { key: path, label: 'Level', kind: 'raw', field: path } : null;
 }
 
-/** The facets to show: Log Source, Canonical Fields, level, then the user's own paths. */
+/** Every path some Canonical Field reads, the request id's included. */
+function canonicalPaths(cfg: ConfigSummary): Set<string> {
+  return new Set(Object.values(cfg.canonicalFields).flatMap((f) => Object.values(f.paths ?? {})));
+}
+
+/**
+ * Projected rows' other columns, in the order the query names them: not
+ * Insights' @ columns nor those a Canonical Field or the level already reads.
+ */
+function columnSpecs(cfg: ConfigSummary, rows: readonly DisplayRow[], taken: ReadonlySet<string>): FacetSpec[] {
+  const covered = canonicalPaths(cfg);
+  const cols = [...new Set(rows.filter((r) => !r.entry).flatMap((r) => Object.keys(r.raw)))];
+  return cols
+    .filter((c) => !META_COLUMN.test(c) && !covered.has(c) && !taken.has(c))
+    .map((c): FacetSpec => ({ key: c, label: c, kind: 'raw', field: c }));
+}
+
+/** The facets to show: Log Source, Canonical Fields, level, projected columns, then the user's own paths. */
 export function facetSpecs(cfg: ConfigSummary, rows: readonly DisplayRow[], extraPaths: readonly string[]): FacetSpec[] {
   const level = levelSpec(rows);
-  const base = [SOURCE_FACET, ...canonicalSpecs(cfg), ...(level ? [level] : [])];
+  const fixed = [SOURCE_FACET, ...canonicalSpecs(cfg), ...(level ? [level] : [])];
+  const base = [...fixed, ...columnSpecs(cfg, rows, new Set(fixed.map((s) => s.key)))];
   const keys = new Set(base.map((s) => s.key));
   const extra = extraPaths
     .filter((p) => !keys.has(p))
@@ -66,13 +111,17 @@ export function facetSpecs(cfg: ConfigSummary, rows: readonly DisplayRow[], extr
 
 function canonicalValue(cfg: ConfigSummary, name: string, row: DisplayRow): string {
   const f = cfg.canonicalFields[name];
-  if (!f || !row.entry) return '';
+  if (!f) return '';
   if (f.composite?.length) {
     const parts = f.composite.map((part) => canonicalValue(cfg, part, row));
     return parts.every(Boolean) ? parts.join(' ') : '';
   }
   const path = f.paths?.[row.source];
-  return path ? stringify(lookup(row.entry, path)) : '';
+  if (row.entry) return path ? valueAt(row, path) : '';
+  // A projected row: the column named after the path for its Log Source; when
+  // that is unknown, the column of whichever path the query projected.
+  const candidates = row.source ? (path ? [path] : []) : Object.values(f.paths ?? {});
+  return candidates.map((p) => valueAt(row, p)).find(Boolean) ?? '';
 }
 
 /** The row's value for a facet; empty when the row lacks it. */

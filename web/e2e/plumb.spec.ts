@@ -429,17 +429,18 @@ test('opens the timeline of a Request from its request id and switches views', a
   await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
 });
 
+// Rows are clicked at their left edge: their middle can be a value, which opens the value menu.
 test('shows every log around a Request entry, without its filters', async ({ page }) => {
   await openSaved(page, 'Application errors');
   const table = page.getByTestId('results-table');
-  await table.locator('.row:not(.head)').first().click();
+  await table.locator('.row:not(.head)').first().click({ position: { x: 4, y: 4 } });
   const detail = page.getByTestId('detail');
   await detail.getByRole('button', { name: /^"01M9/ }).first().click();
   await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
   await expect(page.getByTestId('filters')).toContainText('Request');
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
 
-  await table.locator('.row:not(.head)').first().click();
+  await table.locator('.row:not(.head)').first().click({ position: { x: 4, y: 4 } });
   await page.getByTestId('open-around').click();
 
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(3);
@@ -582,4 +583,24 @@ test('opens Saved Queries and looks up a pasted value from the command palette',
   await page.keyboard.press('Escape');
   await expect(palette).toBeHidden();
   await expect(tabs).toHaveCount(before + 2);
+});
+
+test('shows facets for a Saved Query ending in fields and filters on one', async ({ page }) => {
+  // Application errors projects columns with `fields`: no @message to parse.
+  await openSaved(page, 'Application errors');
+  const facets = page.getByTestId('facets');
+  await expect(facets).toBeVisible();
+  await expect(facets.getByTestId('facet-level_name')).toContainText('Level');
+  await expect(facets.getByTestId('facet-message')).toBeVisible();
+  // One Log Source on the step: its rows are attributed to it.
+  await expect(facets.getByTestId(`facet-@source`)).toContainText('application');
+
+  const tenant = facets.getByTestId('facet-tenant');
+  const first = tenant.locator('button.value').first();
+  const value = (await first.locator('.name').innerText()).trim();
+  await first.click();
+  await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
+  await expect(page.getByTestId('filters')).toContainText(`Tenant = ${value}`);
+  await expect(tenant.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
+  await expect(tenant).toContainText(value);
 });
