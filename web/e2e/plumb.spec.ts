@@ -78,7 +78,8 @@ test('groups by a canonical field', async ({ page }) => {
 test('asks for confirmation before a long production query', async ({ page }) => {
   await page.getByTestId('env-select').selectOption('production');
   await expect(page.getByRole('alert').first()).toContainText('PRODUCTION');
-  await page.getByRole('button', { name: '14d' }).click();
+  await page.getByTestId('range-button').click();
+  await page.getByTestId('range-pop').getByRole('button', { name: '14d' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('over the 7d confirmation limit');
   await page.getByTestId('confirm-run').click();
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
@@ -410,7 +411,8 @@ test('shows every log around a Request entry, without its filters', async ({ pag
 });
 
 test('stacks the Requests of a Request Set and drills into one', async ({ page }) => {
-  await page.getByRole('button', { name: '3d', exact: true }).click();
+  await page.getByTestId('range-button').click();
+  await page.getByTestId('range-pop').getByRole('button', { name: '3d', exact: true }).click();
   await openSaved(page, 'Server errors by endpoint');
   const table = page.getByTestId('results-table');
   await table.locator('.row:not(.head)').first().getByRole('button', { name: /^api\.v1\./ }).click();

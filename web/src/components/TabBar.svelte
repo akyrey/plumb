@@ -43,8 +43,9 @@
 </div>
 
 <style>
-  .tabs { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
-  .tab { display: flex; align-items: center; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--panel-2); margin-bottom: -1px; max-width: 240px; min-width: 0; }
+  /* The line under the tabs is an inset shadow, not a border: tabs cover it without overflowing the strip, so it never grows a vertical scrollbar. */
+  .tabs { display: flex; align-items: flex-end; gap: 2px; box-shadow: inset 0 -1px 0 var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; flex-shrink: 0; }
+  .tab { display: flex; align-items: center; border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; background: var(--panel-2); max-width: 240px; min-width: 0; }
   .tab.active { background: var(--bg); border-color: var(--accent); border-bottom: 1px solid var(--bg); }
   .tab button { border: none; background: transparent; border-radius: 0; }
   .label { padding: 4px 4px 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
