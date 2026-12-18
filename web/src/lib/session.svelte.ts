@@ -7,6 +7,7 @@ import type { Bootstrap, Filter, QueryResult, QueryStats, RequestSet, Row, RunRe
 import { resolve, span, type TimeRange } from './time';
 import * as T from './trail';
 import * as Tabs from './tabs';
+import * as Board from './board';
 
 const POLL_START_MS = 500;
 const POLL_MAX_MS = 2000;
@@ -46,6 +47,8 @@ export interface RunState {
   startedAt?: number;
   finishedAt?: number;
   range?: { start: number; end: number };
+  /** Not run on its own because it may be costly: the user runs it (board on production, see board.ts). */
+  held?: boolean;
 }
 
 export interface MenuTarget {
@@ -157,7 +160,13 @@ class Session {
     if (!envs.length) return null;
     const env = envs.find((e) => !e.danger) ?? envs[0];
     const range: TimeRange = { kind: 'relative', ms: this.cfg.guardrails.defaultRangeMs };
-    return T.newTrail({ env: env.name, apps: [], range }, T.adHocStep());
+    return T.newTrail({ env: env.name, apps: [], range }, this.#startStep());
+  }
+
+  /** What a new tab opens on: the Endpoint health board when the team has one, else an empty query. */
+  #startStep(): T.Step {
+    const board = this.boot?.config.board;
+    return board ? Board.boardStep(board) : T.adHocStep();
   }
 
   /**
@@ -225,7 +234,7 @@ class Session {
       this.#show({ push: true });
       return;
     }
-    this.setTrail(T.newTrail(this.trail!.ctx, T.adHocStep()), { push: true });
+    this.setTrail(T.newTrail(this.trail!.ctx, this.#startStep()), { push: true });
   }
 
   update(fn: (t: T.Trail) => T.Trail, opts: { push?: boolean; force?: boolean } = { push: true }) {
@@ -239,10 +248,15 @@ class Session {
     this.openTrail(T.newTrail(this.trail.ctx, T.stepFromSaved(q, paramValues)));
   }
 
-  /** Opens an empty ad-hoc query in a new tab, keeping Environment, Apps and range. */
+  /** Opens a new tab on the board (or an empty query), keeping Environment, Apps and range. */
   newQuery() {
     if (!this.trail) return;
-    this.openTrail(T.newTrail(this.trail.ctx, T.adHocStep()));
+    this.openTrail(T.newTrail(this.trail.ctx, this.#startStep()));
+  }
+
+  /** Replaces the current step with an empty ad-hoc query (from the board). */
+  blankQuery() {
+    this.update((t) => T.replaceCurrent(t, T.adHocStep()), { push: false });
   }
 
   /** Closes a step of the Trail (the current one by default); closing its last step closes the tab. */
@@ -338,27 +352,58 @@ class Session {
   async collectRequestSet(filters: Filter[], target: SavedQuery, label: string) {
     const step = this.step;
     if (!step || !this.trail) return;
+    const found = await this.#collect({ ...step, filters });
+    if (found) this.update((t) => T.requestSetStep(t, this.cfg, target, found.set.ids, found.info, label, found.window));
+  }
+
+  /**
+   * Collects the Requests behind step over the current scope. Null when
+   * declined, failed (already reported) or empty.
+   */
+  async #collect(step: T.Step): Promise<{ set: RequestSet; info: T.RequestSetInfo; window: { start: number; end: number } } | null> {
     this.busy = 'Collecting the Request Set…';
     // Keep the window the ids were collected in: resolving a relative range again later would start it late.
     let scope = this.#scope(false);
     try {
       const set = await this.#withConfirm((confirmed) => {
         scope = { ...scope, confirmed };
-        return post<RequestSet>('/api/request-sets', { ...scope, input: { ...T.toInput(step), filters } });
+        return post<RequestSet>('/api/request-sets', { ...scope, input: T.toInput(step) });
       });
-      if (!set) return;
+      if (!set) return null;
       if (!set.ids.length) {
         this.notify('No Requests found for this selection');
-        return;
+        return null;
       }
       const info = { count: set.ids.length, total: set.total, saturated: set.saturated };
-      const { start, end } = scope;
-      this.update((t) => T.requestSetStep(t, this.cfg, target, set.ids, info, label, { start, end }));
+      return { set, info, window: { start: scope.start, end: scope.end } };
     } catch (err) {
       this.notify(message(err), 'error');
+      return null;
     } finally {
       this.busy = '';
     }
+  }
+
+  /** Opens one board Endpoint's entries in a new tab. */
+  openEndpointEntries(row: Board.EndpointRow) {
+    const board = this.boot?.config.board;
+    if (!board || !this.trail) return;
+    this.openTrail(T.newTrail(this.trail.ctx, Board.endpointEntriesStep(board, row)));
+  }
+
+  /**
+   * Opens one board Endpoint's failing Requests in a new tab: its 5xx
+   * entries, then the board's failing Saved Query on them as a Request Set.
+   */
+  async openFailingRequests(row: Board.EndpointRow) {
+    const board = this.boot?.config.board;
+    const target = this.savedQuery(board?.failing);
+    if (!board || !target || !this.trail) return;
+    const failing = Board.failingRequestsStep(this.cfg, board, row);
+    const found = await this.#collect(failing);
+    if (!found || !this.trail) return;
+    const base = T.newTrail(this.trail.ctx, failing);
+    this.openTrail(T.requestSetStep(base, this.cfg, target, found.set.ids, found.info, `${row.endpoint} · 5xx`, found.window));
   }
 
   // ------------------------------------------------------------ running
@@ -416,10 +461,16 @@ class Session {
       this.histogram = cached.histogram;
       return;
     }
-    this.run = { phase: 'starting', rows: [], startedAt: Date.now() };
-    this.histogram = emptyRun();
     const step = T.current(this.trail);
     const scope = this.#scope(false);
+    if (!force && step.mode === 'board' && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs)) {
+      this.run = { ...emptyRun(), held: true };
+      this.histogram = emptyRun();
+      return;
+    }
+    this.run = { phase: 'starting', rows: [], startedAt: Date.now() };
+    this.histogram = emptyRun();
+    const secondary = this.#secondaryMode(step);
     const body = (confirmed: boolean, mode: string) => ({
       ...this.#scope(confirmed),
       start: scope.start,
@@ -445,8 +496,9 @@ class Session {
         return;
       }
       this.run = { ...this.run, phase: 'running', query: res.query, range: scope };
-      const histPromise = post<RunResponse>('/api/runs', body(confirmed, 'histogram'))
+      const histPromise = (secondary ? post<RunResponse>('/api/runs', body(confirmed, secondary)) : Promise.resolve(null))
         .then((h) => {
+          if (!h) return;
           if (token !== this.#runToken) {
             this.#abandon(h.queryId);
             return;
@@ -465,6 +517,15 @@ class Session {
       const code = err instanceof ApiError ? err.code : undefined;
       this.run = { phase: 'error', rows: [], error: message(err), errorCode: code };
     }
+  }
+
+  /**
+   * The query run beside a step's own, into `histogram`: the histogram, a
+   * board's sparklines when the team asked for them, or none.
+   */
+  #secondaryMode(step: T.Step): string | null {
+    if (step.mode !== 'board') return 'histogram';
+    return this.cfg.board?.trend ? 'board-trend' : null;
   }
 
   async #poll(token: number, res: RunResponse, target: 'run' | 'histogram') {

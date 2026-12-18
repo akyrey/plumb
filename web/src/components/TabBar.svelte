@@ -37,7 +37,7 @@
       <button class="close" aria-label="Close {tabLabel(tab)}" title="Close this tab" onclick={() => session.closeTab(tab.id)} data-testid="tab-close">✕</button>
     </div>
   {/each}
-  <button class="new" onclick={() => session.newQuery()} aria-label="New query" title="New query in a new tab (the Environment, Apps and time range are kept)" data-testid="new-query"
+  <button class="new" onclick={() => session.newQuery()} aria-label="New query" title="New tab, on the Endpoint health board when the team has one, else an empty query (the Environment, Apps and time range are kept)" data-testid="new-query"
     >+</button
   >
 </div>

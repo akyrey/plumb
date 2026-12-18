@@ -26,6 +26,16 @@ export const AROUND_MS = MINUTE_MS;
 /** What "Widen" stretches a step's own window to. */
 export const WIDE_WINDOW_MS = 24 * HOUR_MS;
 
+/** Board columns a step can be sorted by; board.ts owns their meaning. */
+export const BOARD_SORT_KEYS = ['endpoint', 'requests', 'serverErrorPct', 'clientErrorPct', 'p50', 'p95', 'p99'] as const;
+export type BoardSortKey = (typeof BOARD_SORT_KEYS)[number];
+
+function isBoardSort(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const [key, dir] = v.split(':');
+  return (BOARD_SORT_KEYS as readonly string[]).includes(key) && (dir === 'asc' || dir === 'desc');
+}
+
 export type TimelineAlign = 'aligned' | 'absolute';
 const VIEWS: readonly StepView[] = ['table', 'timeline'];
 const ALIGNS: readonly TimelineAlign[] = ['aligned', 'absolute'];
@@ -53,8 +63,8 @@ export interface Step {
   paramValues?: Record<string, string>;
   sources: string[];
   filters: Filter[];
-  /** "entries" lists raw entries behind the step's filtering prefix. */
-  mode: 'query' | 'entries';
+  /** "entries" lists raw entries behind the step's filtering prefix; "board" is the Endpoint health board. */
+  mode: 'query' | 'entries' | 'board';
   requestSet?: RequestSetInfo;
   limit?: number;
   /** How results are shown; table when absent (docs/adr/0004). */
@@ -69,6 +79,8 @@ export interface Step {
   range?: TimeRange;
   /** Time (epoch ms) of the entry the step was opened around; its row is selected when results arrive. */
   anchor?: number;
+  /** Board: the column rows are sorted by, as "key:asc|desc" (see board.ts). */
+  boardSort?: string;
 }
 
 export interface Trail {
@@ -369,7 +381,7 @@ export function timelineEligible(s: Step, cfg: ConfigSummary): boolean {
   return !!s.params?.some((p) => p.field === field && (s.paramValues?.[p.name] ?? '').trim() !== '');
 }
 
-export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel'>>;
+export type ViewSettings = Partial<Pick<Step, 'view' | 'align' | 'sort' | 'minLevel' | 'boardSort'>>;
 
 /** Changes how the current step is shown; the same query, so no new step. */
 export function setStepView(t: Trail, patch: ViewSettings): Trail {
@@ -450,7 +462,8 @@ function isValidView(x: Step): boolean {
     optionalIn(x.sort, SORT_KEYS) &&
     optionalIn(x.minLevel, MIN_LEVELS) &&
     (x.range === undefined || isValidRange(x.range)) &&
-    (x.anchor === undefined || Number.isFinite(x.anchor))
+    (x.anchor === undefined || Number.isFinite(x.anchor)) &&
+    (x.boardSort === undefined || isBoardSort(x.boardSort))
   );
 }
 
@@ -471,7 +484,7 @@ function isValidStep(s: unknown): s is Step {
     isStringArray(x.sources) &&
     Array.isArray(x.filters) &&
     x.filters.every(isValidFilter) &&
-    (x.mode === 'query' || x.mode === 'entries') &&
+    (x.mode === 'query' || x.mode === 'entries' || x.mode === 'board') &&
     isValidView(x)
   );
 }

@@ -15,6 +15,7 @@
   import Splitter from './components/Splitter.svelte';
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import TeamConfigDialog from './components/TeamConfigDialog.svelte';
+  import Board from './components/Board.svelte';
   import { layout } from './lib/layout.svelte';
   import { installShortcuts } from './lib/shortcuts';
   import { isDesktop } from './lib/shell';
@@ -32,6 +33,7 @@
   const credentialsProblem = $derived(
     boot?.identityError?.code === 'credentials' || boot?.catalogError?.code === 'credentials',
   );
+  const board = $derived(session.step?.mode === 'board' ? session.boot?.config.board : undefined);
   const notConfigured = $derived(
     boot?.identityError?.code === 'not_configured' || boot?.catalogError?.code === 'not_configured',
   );
@@ -86,20 +88,24 @@
         {#if session.trail}
           <TabBar />
           <Breadcrumbs />
-          <div class="slot" bind:this={editorEl}><StepEditor /></div>
-          {#if !layout.collapsed('editor')}
-            <Splitter panel="editor" axis="y" label="Resize query editor" measure={() => editorEl?.offsetHeight ?? 200} />
-          {/if}
-          <Histogram />
-          {#if !layout.collapsed('histogram')}
-            <Splitter panel="histogram" axis="y" label="Resize histogram" measure={() => 110} />
-          {/if}
-          <Results />
-          {#if session.tailOpen}
-            {#if !layout.collapsed('tail')}
-              <Splitter panel="tail" axis="y" invert label="Resize Live Tail" measure={() => tailEl?.offsetHeight ?? 280} />
+          {#if board}
+            <Board {board} />
+          {:else}
+            <div class="slot" bind:this={editorEl}><StepEditor /></div>
+            {#if !layout.collapsed('editor')}
+              <Splitter panel="editor" axis="y" label="Resize query editor" measure={() => editorEl?.offsetHeight ?? 200} />
             {/if}
-            <div class="slot" bind:this={tailEl}><LiveTail /></div>
+            <Histogram />
+            {#if !layout.collapsed('histogram')}
+              <Splitter panel="histogram" axis="y" label="Resize histogram" measure={() => 110} />
+            {/if}
+            <Results />
+            {#if session.tailOpen}
+              {#if !layout.collapsed('tail')}
+                <Splitter panel="tail" axis="y" invert label="Resize Live Tail" measure={() => tailEl?.offsetHeight ?? 280} />
+              {/if}
+              <div class="slot" bind:this={tailEl}><LiveTail /></div>
+            {/if}
           {/if}
         {:else if boot.catalog}
           <div class="err-box">
