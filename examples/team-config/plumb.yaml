@@ -120,3 +120,4 @@ timeline:
     start: { equals: { message: job.processing } }
     end: { equals: { message: job.processed } }
     failed: { equals: { message: job.failed } }
+    stuckAfter: 15m # Jobs explorer: a Job with no finish after this long is stuck

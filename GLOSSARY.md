@@ -43,3 +43,5 @@
 **Request Timeline**: A visual view of one or more Requests over time: the HTTP part, its Jobs and their attempts, and a mark for every Log Entry. One Request is shown as lanes (per Log Source, Execution Context and Job); a Request Set as stacked rows, one per Request.
 
 **Message Pattern**: A template that many Log Entries share once their variable parts (ids, numbers, times) are replaced by tokens such as `<*>`, found by Logs Insights' `pattern` command. Grouping by pattern counts the entries behind each template; showing a pattern's entries lists them. _Avoid_: cluster, signature.
+
+**Stuck Job**: A Job whose last attempt started but logged no finish or failure for longer than the team's threshold (`timeline.jobs.stuckAfter`, 15 minutes by default). It may have been killed, timed out silently, or still be running far too long.

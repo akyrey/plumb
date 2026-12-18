@@ -1,8 +1,14 @@
 package demo
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/akyrey/plumb/internal/insights"
+	"github.com/akyrey/plumb/internal/query"
 )
 
 type jobSummary struct {
@@ -84,5 +90,67 @@ func TestGenerateEndsAtNow(t *testing.T) {
 				t.Fatalf("seed %d: event at %s is after now (%s): %s", seed, ev.Time, now, ev.Message)
 			}
 		}
+	}
+}
+
+// The Jobs view has something to show in the default hour of one
+// Environment: retries, Jobs whose every attempt failed, and stuck Jobs
+// (started over 15 minutes before now, never finished).
+func TestJobsQueryShowsEveryJobOutcome(t *testing.T) {
+	_, c, svc := setup(t)
+	q, err := c.Jobs(query.Input{}, "request_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Run(context.Background(), insights.Request{
+		Query:     q,
+		LogGroups: []string{LogGroupName("production", "orders-api"), LogGroupName("production", "payments-api"), LogGroupName("production", "auth-api")},
+		Start:     now.Add(-time.Hour), End: now, Limit: insights.MaxLimit,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type job struct {
+		lines   []string
+		first   time.Time
+		request string
+	}
+	jobs := map[string]*job{}
+	for _, row := range res.Rows {
+		id := row[query.JobIDAlias]
+		if id == "" || row[query.JobNameAlias] == "" {
+			t.Fatalf("row without job id or name: %v", row)
+		}
+		j := jobs[id]
+		if j == nil {
+			j = &job{request: row[query.RequestIDAlias]}
+			jobs[id] = j
+		}
+		at, _ := time.Parse("2006-01-02 15:04:05.000", row["@timestamp"])
+		if j.first.IsZero() || at.Before(j.first) {
+			j.first = at
+		}
+		j.lines = append(j.lines, row["message"])
+	}
+	var retried, failedOut, stuck, withRequest int
+	for _, j := range jobs {
+		joined := strings.Join(j.lines, ",")
+		starts := strings.Count(joined, "job.processing")
+		fails := strings.Count(joined, "job.failed")
+		done := strings.Count(joined, "job.processed")
+		switch {
+		case starts > 1 && done == 1:
+			retried++
+		case fails > 1 && done == 0:
+			failedOut++
+		case starts == 1 && fails == 0 && done == 0 && now.Sub(j.first) > 15*time.Minute:
+			stuck++
+		}
+		if j.request != "" {
+			withRequest++
+		}
+	}
+	if retried == 0 || failedOut == 0 || stuck == 0 || withRequest != len(jobs) {
+		t.Errorf("jobs=%d retried=%d failedOut=%d stuck=%d withRequest=%d", len(jobs), retried, failedOut, stuck, withRequest)
 	}
 }

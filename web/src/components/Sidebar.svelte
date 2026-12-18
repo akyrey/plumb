@@ -110,6 +110,12 @@
       onclick={() => session.newQuery()}
       >+ New ad-hoc query</button
     >
+    <button
+      class="new"
+      onclick={() => session.openJobs()}
+      title={boot.config.timeline?.jobs ? 'Runs, failures, retries and stuck Jobs per job name' : 'Needs timeline.jobs in plumb.yaml'}
+      data-testid="open-jobs">Jobs explorer</button
+    >
   {:else if tab === 'history'}
     <ul>
       {#each history as h (h.id)}

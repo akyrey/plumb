@@ -478,3 +478,28 @@ test('groups Application errors by message pattern and lists one pattern’s ent
   // Every entry of the pattern, and only those.
   await expect(page.getByTestId('status')).toContainText(`${count} rows`, { timeout: 15_000 });
 });
+
+test('explores Jobs per name, drills into stuck ones and opens a Request Timeline', async ({ page }) => {
+  await page.getByTestId('open-jobs').click();
+  const names = page.getByTestId('jobs-names');
+  await expect(names).toContainText('SyncOrderToWarehouse', { timeout: 15_000 });
+  await expect(page.getByTestId('histogram')).toHaveCount(0);
+
+  await page.getByTestId('jobs-panel').getByRole('button', { name: 'Stuck only' }).click();
+  await expect(names.getByTestId('job-stuck').first()).not.toHaveText('0');
+  await names.getByTestId('job-name').filter({ hasText: 'SyncOrderToWarehouse' }).click();
+
+  const runs = page.getByTestId('jobs-runs');
+  await expect(runs.getByTestId('job-status').first()).toHaveText('stuck');
+  await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
+
+  // The drill-down and its filter come back from a link.
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await expect(page.getByTestId('jobs-runs').getByTestId('job-status').first()).toHaveText('stuck', { timeout: 15_000 });
+
+  await page.getByTestId('jobs-runs').getByTestId('job-run').first().click();
+  await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('timeline-panel')).toContainText('job.processing');
+});

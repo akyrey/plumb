@@ -13,6 +13,7 @@
   import TimelinePanel from './TimelinePanel.svelte';
   import PatternTable from './PatternTable.svelte';
   import { defaultPatternField, isPatternResult, patternFieldOptions } from '../lib/patterns';
+  import JobsPanel from './JobsPanel.svelte';
   import { layout } from '../lib/layout.svelte';
   import { timelineEligible } from '../lib/trail';
 
@@ -54,7 +55,7 @@
   // Message Patterns (D46): group raw entries by pattern; a pattern step shows its own table.
   const showPatterns = $derived(!!step.pattern && isPatternResult(run.rows));
   // Any step listing raw entries (no stats or pattern), even one whose fields leave out @message.
-  const canGroupByPattern = $derived(!step.pattern && !hasStats(step.text) && step.view !== 'timeline' && rows.length > 0);
+  const canGroupByPattern = $derived(step.mode !== 'jobs' && !step.pattern && !hasStats(step.text) && step.view !== 'timeline' && rows.length > 0);
   const patternFields = $derived(patternFieldOptions(session.cfg, step.sources));
   // Defaults per step; the picker overrides it until the step changes.
   let patternField = $derived(defaultPatternField(session.cfg, step.sources));
@@ -141,7 +142,11 @@
     <TimelinePanel {rows} {step} {limit} />
   {/if}
 
-  {#if showPatterns}
+  {#if step.mode === 'jobs'}
+    {#if run.phase === 'done' || rows.length}
+      <JobsPanel rows={run.rows} {step} {limit} windowEnd={Math.min(Date.now(), run.range?.end ?? Date.now())} />
+    {/if}
+  {:else if showPatterns}
     <PatternTable rows={run.rows} field={step.pattern!} onentries={(tpl) => session.showPatternEntries(tpl)} />
   {:else if rows.length}
     <div class="table-wrap">

@@ -21,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 
+	"github.com/akyrey/plumb/internal/insights"
 	"github.com/akyrey/plumb/internal/livetail"
 	"github.com/akyrey/plumb/internal/personal"
 )
@@ -30,6 +31,7 @@ const testToken = "secret-token"
 type fakeLogs struct {
 	mu      sync.Mutex
 	started []string
+	limits  []int32
 	rows    [][]types.ResultField
 }
 
@@ -45,6 +47,7 @@ func (f *fakeLogs) StartQuery(_ context.Context, in *cloudwatchlogs.StartQueryIn
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.started = append(f.started, aws.ToString(in.QueryString))
+	f.limits = append(f.limits, aws.ToInt32(in.Limit))
 	return &cloudwatchlogs.StartQueryOutput{QueryId: aws.String("q-1")}, nil
 }
 
@@ -404,6 +407,22 @@ func TestCompileEndpoint(t *testing.T) {
 	rec, env := h.do("POST", "/api/compile", map[string]any{"input": map[string]any{"text": "stats count(*) by route", "sources": []string{"usage"}}, "mode": "entries"})
 	if rec.Code != 200 || !strings.Contains(string(env.Data), "sort @timestamp desc") {
 		t.Errorf("%d %s", rec.Code, env.Data)
+	}
+}
+
+func TestRunJobsMode(t *testing.T) {
+	h := newHarness(t, nil)
+	rec, env := h.do("POST", "/api/runs", scopeBody("staging", hour, map[string]any{"input": map[string]any{}, "mode": "jobs", "limit": 1000}))
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var run runResponse
+	json.Unmarshal(env.Data, &run)
+	if !strings.Contains(run.Query, "as plumb_job_id") || !strings.HasSuffix(run.Query, "sort @timestamp desc") {
+		t.Errorf("query = %s", run.Query)
+	}
+	if got := h.logs.limits[len(h.logs.limits)-1]; got != insights.MaxLimit {
+		t.Errorf("limit = %d, want the Insights maximum", got)
 	}
 }
 

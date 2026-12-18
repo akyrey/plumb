@@ -286,12 +286,13 @@ func (c *Compiler) SourceExpression(sources []string) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("unknown Log Source %q", name)
 		}
-		alts = append(alts, "("+matchExpression(src.Match)+")")
+		alts = append(alts, "("+MatchExpression(src.Match)+")")
 	}
 	return strings.Join(alts, " or "), nil
 }
 
-func matchExpression(m config.Match) string {
+// MatchExpression renders a Log Source style match as one Insights condition.
+func MatchExpression(m config.Match) string {
 	var conds []string
 	for _, k := range sortedKeys(m.Equals) {
 		conds = append(conds, QuotePath(k)+" = "+StringLiteral(m.Equals[k]))

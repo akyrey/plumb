@@ -30,6 +30,8 @@ const (
 	ModeQuery     = "query"
 	ModeHistogram = "histogram"
 	ModeEntries   = "entries"
+	// ModeJobs lists Job lifecycle lines for the Jobs view (docs/adr/0005).
+	ModeJobs = "jobs"
 )
 
 // scope is where and when a query runs.
@@ -89,6 +91,9 @@ func compile(c *query.Compiler, in query.Input, mode string, span time.Duration)
 		return q, "", err
 	case ModeEntries:
 		q, err := c.Entries(in)
+		return q, "", err
+	case ModeJobs:
+		q, err := c.Jobs(in, RequestIDField)
 		return q, "", err
 	case ModeHistogram:
 		bin := query.BinFor(span)
@@ -164,7 +169,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	}
 	start, end := req.times()
 	limit := req.Limit
-	if req.Mode == ModeHistogram {
+	if req.Mode == ModeHistogram || req.Mode == ModeJobs {
 		limit = insights.MaxLimit
 	}
 	id, err := st.runner.Start(r.Context(), insights.Request{Query: q, LogGroups: logGroups(apps), Start: start, End: end, Limit: limit})

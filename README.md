@@ -97,6 +97,7 @@ make build         # → bin/plumb (UI embedded)
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
 | See one Request over time | Click a request id, then **Open timeline of this Request**. The Timeline draws the HTTP part, each queued Job (failed attempts red, retries on the same row, jobs with no finish hatched) and a mark for every entry, in lanes per Log Source and Job. It looks from 5 minutes before the entry to 6 hours after; **Widen to 24h** looks further. Hover for details; click a mark to select the entry in the table below. |
 | Compare many Requests | A Request Set follow-up (or the **Table / Timeline** switch on it) stacks its Requests, one row each, lined up on their own start (**Clock** shows wall-clock time instead). Sort by total, HTTP time, Jobs or errors; click a Request to open its own Timeline. ⚠ marks Requests the row limit may have cut off. |
+| Find flaky or hanging Jobs | **Jobs explorer** (sidebar) lists every job name in the Environment, Apps and range: runs, attempts, failures, failure rate, retries, attempt duration p50/p95/max and **stuck** Jobs (a start with no finish for over 15 minutes). Click a header to sort, **Stuck only** / **Failed only** to narrow, a name to list its Jobs, and a Job to open its Request's Timeline. Needs `timeline.jobs` in plumb.yaml. |
 | Watch new entries | **▶ Live Tail** applies the step's filters where Live Tail supports them and lists any it couldn't apply. |
 | Make room | Collapse a panel with the chevron in its header (▾ / «), or drag the bar between panels to resize it. Double-click a bar to reset it; **⚙ → Reset layout** restores everything. The layout is remembered per browser. |
 
@@ -126,7 +127,7 @@ followUps:                       # declared Drill-downs offered on result values
     requestSet: true             # collect the Requests behind the row, then open the target on them
 ```
 
-`view: timeline` opens the query as a Request Timeline (see below); include `@log` in its `fields` so Requests that cross Apps show which App wrote what.
+`view: timeline` opens the query as a Request Timeline (see below); include `@log` in its `fields` so Requests that cross Apps show which App wrote what. `view: jobs` opens the Jobs explorer over the entries its `filter` commands select (for example the Jobs of one Tenant).
 
 ### Request Timeline
 
@@ -143,7 +144,10 @@ timeline:
     start: { equals: { message: job.processing } }   # Log Source match syntax
     end: { equals: { message: job.processed } }
     failed: { equals: { message: job.failed } }
+    stuckAfter: 15m              # Jobs explorer: an attempt with no finish after this is stuck (default 15m)
 ```
+
+The Jobs explorer uses `timeline.jobs` too: it runs one query for the Jobs' lifecycle lines and works out every figure in the browser ([ADR 0005](docs/adr/0005-jobs-view-from-projected-lifecycle-lines.md)). It reads at most 10,000 lines (about 5,000 attempts); past that it warns that the oldest Jobs are missing.
 
 The Environment, Apps and time range are never written into a query: plumb supplies them from the context.
 

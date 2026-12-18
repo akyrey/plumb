@@ -50,8 +50,8 @@ export interface SavedQuery {
   params?: Param[];
   query: string;
   followUps?: FollowUp[];
-  /** How the query opens (docs/adr/0004). */
-  view?: StepView;
+  /** How the query opens (docs/adr/0004); jobs opens the Jobs view (docs/adr/0005). */
+  view?: StepView | 'jobs';
 }
 
 export type StepView = 'table' | 'timeline';
@@ -59,7 +59,7 @@ export type StepView = 'table' | 'timeline';
 /** Mirrors config.Timeline: how to draw a Request Timeline. */
 export interface TimelineConfig {
   request?: { source: string; duration: { path: string; unit: 's' | 'ms' } };
-  jobs?: { id: string; name?: string; start: Match; end: Match; failed?: Match };
+  jobs?: { id: string; name?: string; start: Match; end: Match; failed?: Match; stuckAfterMs?: number };
 }
 
 export interface ConfigSummary {

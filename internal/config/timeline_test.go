@@ -75,7 +75,7 @@ func TestValidateTimeline(t *testing.T) {
 		{"jobs without start", jobs("    id: u\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.start: needs at least one of equals, prefix, present"},
 		{"jobs without end", jobs("    id: u\n    start: { equals: { m: a } }\n"), nil, "timeline.jobs.end: needs at least one of equals, prefix, present"},
 		{"empty failed match", jobs("    id: u\n    start: { equals: { m: a } }\n    end: { equals: { m: b } }\n    failed: {}\n"), nil, "timeline.jobs.failed: needs at least one of equals, prefix, present"},
-		{"bad query view", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: chart\n"}, `queries/q: view "chart" must be table or timeline`},
+		{"bad query view", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: chart\n"}, `queries/q: view "chart" must be table, timeline or jobs`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,5 +105,33 @@ func TestApplySettingsKeepsTimeline(t *testing.T) {
 	}
 	if saved.Timeline.Jobs == nil || saved.Timeline.Jobs.ID != "context.job_uuid" || saved.Timeline.Request.Source != "usage" {
 		t.Errorf("timeline lost: %+v", saved.Timeline)
+	}
+}
+
+func TestJobsStuckAfter(t *testing.T) {
+	cfg, err := Load(writeConfig(t, timelineMain, nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Timeline.Jobs.StuckAfterMs; got != DefaultStuckAfter.Milliseconds() {
+		t.Errorf("default stuckAfterMs = %d", got)
+	}
+	main := strings.Replace(timelineMain, "    name: context.job\n", "    name: context.job\n    stuckAfter: 2h\n", 1)
+	cfg, err = Load(writeConfig(t, main, nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Timeline.Jobs.StuckAfterMs; got != 2*3600_000 {
+		t.Errorf("stuckAfterMs = %d, want 2h", got)
+	}
+}
+
+func TestSavedQueryViewJobs(t *testing.T) {
+	if _, err := Load(writeConfig(t, timelineMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: jobs\n"})); err != nil {
+		t.Errorf("view: jobs should be valid: %v", err)
+	}
+	_, err := Load(writeConfig(t, timelineMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: nope\n"}))
+	if err == nil || !strings.Contains(err.Error(), "jobs") {
+		t.Errorf("want error listing jobs, got %v", err)
 	}
 }

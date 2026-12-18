@@ -95,18 +95,8 @@ func (c *Compiler) RequestSet(in Input, requestIDField string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	quoted := make([]string, len(paths))
-	for i, p := range paths {
-		quoted[i] = fields.QuotePath(p)
-	}
-	var idExpr string
-	if len(quoted) == 1 {
-		idExpr = quoted[0]
-	} else {
-		idExpr = "coalesce(" + strings.Join(quoted, ", ") + ")"
-	}
 	cmds = append(cmds,
-		fmt.Sprintf("fields %s as %s", idExpr, RequestIDAlias),
+		fmt.Sprintf("fields %s as %s", coalesce(paths), RequestIDAlias),
 		fmt.Sprintf("filter ispresent(%s)", RequestIDAlias),
 		fmt.Sprintf("stats max(@timestamp) as %s by %s", LastSeenAlias, RequestIDAlias),
 		fmt.Sprintf("sort %s desc", LastSeenAlias),

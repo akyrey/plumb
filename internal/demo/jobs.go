@@ -6,37 +6,78 @@ import (
 	"time"
 )
 
-var jobNames = []string{"SyncOrderToWarehouse", "SendOrderConfirmation", "RecalculateCartTotals"}
+// jobProfile is how one kind of Job behaves in the demo: shares of its
+// runs, in percent, that fail on every attempt, fail once and are retried,
+// or never log a finish (killed or timed out), and how slow it is.
+type jobProfile struct {
+	name                                 string
+	failedPct, retriedPct, unfinishedPct int
+	slowdown                             time.Duration
+}
 
-// Shares of queued Jobs, in percent, that fail once and are retried, or
-// never log a finish (killed or timed out).
-const (
-	retriedPct    = 20
-	unfinishedPct = 6
-	retryBackoff  = 10 * time.Second
-)
+// The warehouse sync is the flaky, slow one, so the Jobs view has a clear
+// worst offender.
+var jobProfiles = []jobProfile{
+	{name: "SyncOrderToWarehouse", failedPct: 15, retriedPct: 40, unfinishedPct: 10, slowdown: 3},
+	{name: "SendOrderConfirmation", failedPct: 2, retriedPct: 10, unfinishedPct: 4, slowdown: 1},
+	{name: "RecalculateCartTotals", failedPct: 0, retriedPct: 5, unfinishedPct: 4, slowdown: 1},
+}
+
+const retryBackoff = 10 * time.Second
+
+// stuckJobAge is how long before now the demo's guaranteed stuck Job started:
+// past the default stuck threshold, inside the default one-hour range.
+const stuckJobAge = 40 * time.Minute
+
+// stuckRequest is an order whose warehouse sync started and never finished,
+// so every Environment has a stuck Job in the last hour.
+func stuckRequest(rng *rand.Rand, env string, t time.Time) []Event {
+	group := LogGroupName(env, "orders-api")
+	rt := route{"POST", "api.v1.orders.store", "/api/v1/orders"}
+	reqID := ulid(rng)
+	client := clients[0]
+	tenant := tenants[0]
+	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
+	ctx := map[string]any{"job": jobProfiles[0].name, "job_uuid": uuid(rng)}
+	const latency = 240.0
+	e := &emitter{t: t}
+	e.add(group, 0, appLine(env, "DEBUG", "Received request with valid client credentials for client_id: "+client, map[string]any{}, extra))
+	jobAttempt(rng, e, group, env, withKind(extra, "TASK"), ctx, ms(latency+300), jobProfiles[0].slowdown, "")
+	e.add(group, ms(latency), accessLine(env, rt, "", latency, 201, reqID, rng))
+	e.add(group, ms(latency+1), usageLine(env, client, tenant, latency, 201, reqID, rt, rng))
+	return e.events
+}
 
 // queueJob writes the lifecycle of one queued Job, starting at offset from
 // the Request: job.processing, a line while it runs, then job.processed or
-// job.failed. A failed attempt is retried once with the same UUID.
+// job.failed. A failed attempt is retried once with the same UUID; the
+// retry fails too for failedPct of runs.
 func queueJob(rng *rand.Rand, e *emitter, group, env string, extra map[string]any, offset time.Duration) {
-	ctx := map[string]any{"job": jobNames[rng.IntN(len(jobNames))], "job_uuid": uuid(rng)}
+	p := jobProfiles[rng.IntN(len(jobProfiles))]
+	ctx := map[string]any{"job": p.name, "job_uuid": uuid(rng)}
 	roll := rng.IntN(100)
 	at := offset
-	if roll < retriedPct {
-		at = jobAttempt(rng, e, group, env, extra, ctx, at, "job.failed") + retryBackoff
+	run := func(end string) time.Duration {
+		return jobAttempt(rng, e, group, env, extra, ctx, at, p.slowdown, end)
 	}
-	end := "job.processed"
-	if roll >= retriedPct && roll < retriedPct+unfinishedPct {
-		end = ""
+	switch {
+	case roll < p.failedPct:
+		at = run("job.failed") + retryBackoff
+		run("job.failed")
+	case roll < p.retriedPct:
+		at = run("job.failed") + retryBackoff
+		run("job.processed")
+	case roll < p.retriedPct+p.unfinishedPct:
+		run("")
+	default:
+		run("job.processed")
 	}
-	jobAttempt(rng, e, group, env, extra, ctx, at, end)
 }
 
 // jobAttempt writes one attempt and returns when it ended. An empty end
 // writes no finish line.
-func jobAttempt(rng *rand.Rand, e *emitter, group, env string, extra, ctx map[string]any, at time.Duration, end string) time.Duration {
-	runtime := time.Duration(200+rng.IntN(2800)) * time.Millisecond
+func jobAttempt(rng *rand.Rand, e *emitter, group, env string, extra, ctx map[string]any, at, slowdown time.Duration, end string) time.Duration {
+	runtime := slowdown * time.Duration(200+rng.IntN(2800)) * time.Millisecond
 	e.add(group, at, appLine(env, "INFO", "job.processing", ctx, extra))
 	e.add(group, at+runtime/2, appLine(env, "DEBUG", "warehouse.payload.built", withField(ctx, "lines", 1+rng.IntN(20)), extra))
 	switch end {

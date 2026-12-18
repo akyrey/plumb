@@ -112,6 +112,7 @@
     <h2>{step.label}</h2>
     {#if saved && step.label !== saved.name}<span class="muted">from “{saved.name}”</span>{/if}
     {#if step.mode === 'entries'}<span class="chip">listing entries</span>{/if}
+    {#if step.mode === 'jobs'}<span class="chip">Jobs</span>{/if}
     {#if layout.collapsed('editor')}
       <span class="muted desc">{step.filters.length ? `${step.filters.length} filter${step.filters.length > 1 ? 's' : ''}` : ''}</span>
       <span class="spacer"></span>
