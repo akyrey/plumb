@@ -122,7 +122,7 @@ type SavedQuery struct {
 	Params      []Param    `yaml:"params" json:"params,omitempty"`
 	Query       string     `yaml:"query" json:"query"`
 	FollowUps   []FollowUp `yaml:"followUps" json:"followUps,omitempty"`
-	// View is how the query opens: table (default) or timeline.
+	// View is how the query opens: table (default), timeline or jobs.
 	View string `yaml:"view" json:"view,omitempty"`
 }
 

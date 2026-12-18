@@ -53,6 +53,9 @@ func Generate(now time.Time, days int, seed uint64) []Event {
 		app := apps[rng.IntN(len(apps))]
 		out = append(out, request(rng, env, app, t)...)
 	}
+	for _, env := range envs {
+		out = append(out, stuckRequest(rng, env, now.Add(-stuckJobAge))...)
+	}
 	// Jobs queued just before now would finish after it: keep them running.
 	return slices.DeleteFunc(out, func(ev Event) bool { return ev.Time.After(now) })
 }
@@ -119,7 +122,11 @@ func request(rng *rand.Rand, env, app string, t time.Time) []Event {
 			map[string]any{"exception": map[string]any{"class": cls, "message": "Something went wrong", "code": 0, "file": "/app/src/Order/Services/Checkout.php:88"}}, extra))
 	} else if rt.method == "POST" {
 		e.add(group, ms(latency*0.5), appLine(env, "DEBUG", "cart.item.added", map[string]any{"cart_item_id": 296000 + rng.IntN(999), "tag_count": 1}, extra))
-		queueJob(rng, e, group, env, withKind(extra, "TASK"), ms(latency+300))
+		task := withKind(extra, "TASK")
+		queueJob(rng, e, group, env, task, ms(latency+300))
+		if rng.IntN(2) == 0 {
+			queueJob(rng, e, group, env, task, ms(latency+800))
+		}
 	}
 	if rt.name == "api.v1.orders.store" && app != "payments-api" {
 		callPayments(rng, e, env, reqID, ms(latency*0.3), extra)

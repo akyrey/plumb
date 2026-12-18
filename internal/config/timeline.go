@@ -1,6 +1,13 @@
 package config
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
+
+// DefaultStuckAfter is how long a Job attempt may run with no finish before
+// the Jobs view calls it stuck, unless timeline.jobs.stuckAfter says otherwise.
+const DefaultStuckAfter = 15 * time.Minute
 
 // Units of a Request's duration field.
 const (
@@ -12,6 +19,7 @@ const (
 const (
 	ViewTable    = "table"
 	ViewTimeline = "timeline"
+	ViewJobs     = "jobs"
 )
 
 // Timeline tells the Request Timeline where to find the HTTP part's
@@ -45,11 +53,23 @@ type TimelineJobs struct {
 	Start  Match  `yaml:"start" json:"start"`
 	End    Match  `yaml:"end" json:"end"`
 	Failed *Match `yaml:"failed" json:"failed,omitempty"`
+	// StuckAfter is how long an attempt may run with no finish before the
+	// Jobs view calls its Job stuck (DefaultStuckAfter when unset).
+	StuckAfter Duration `yaml:"stuckAfter,omitempty" json:"-"`
+	// StuckAfterMs is StuckAfter for the UI, set when the config loads.
+	StuckAfterMs int64 `yaml:"-" json:"stuckAfterMs"`
 }
 
 func applyTimelineDefaults(tl *Timeline) {
 	if tl.Request != nil && tl.Request.Duration.Unit == "" {
 		tl.Request.Duration.Unit = UnitS
+	}
+	if j := tl.Jobs; j != nil {
+		stuck := j.StuckAfter.Std()
+		if stuck <= 0 {
+			stuck = DefaultStuckAfter
+		}
+		j.StuckAfterMs = stuck.Milliseconds()
 	}
 }
 
@@ -84,7 +104,7 @@ func requireMatch(where string, m Match, p *problems) {
 }
 
 func validateView(where, view string, p *problems) {
-	if view != "" && view != ViewTable && view != ViewTimeline {
-		p.add("%s: view %q must be %s or %s", where, view, ViewTable, ViewTimeline)
+	if view != "" && view != ViewTable && view != ViewTimeline && view != ViewJobs {
+		p.add("%s: view %q must be %s, %s or %s", where, view, ViewTable, ViewTimeline, ViewJobs)
 	}
 }
