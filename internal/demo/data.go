@@ -56,6 +56,7 @@ func Generate(now time.Time, days int, seed uint64) []Event {
 	for _, env := range envs {
 		out = append(out, stuckRequest(rng, env, now.Add(-stuckJobAge))...)
 	}
+	out = append(out, differences(now, days, seed)...)
 	// Jobs queued just before now would finish after it: keep them running.
 	return slices.DeleteFunc(out, func(ev Event) bool { return ev.Time.After(now) })
 }
