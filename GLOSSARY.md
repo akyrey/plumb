@@ -47,3 +47,5 @@
 **Stuck Job**: A Job whose last attempt started but logged no finish or failure for longer than the team's threshold (`timeline.jobs.stuckAfter`, 15 minutes by default). It may have been killed, timed out silently, or still be running far too long.
 
 **Board**: The Endpoint health overview plumb opens on: per Endpoint, Request volume, error rates and latency over the selected Environment, Apps and time range, with Endpoints over the team's thresholds flagged. Declared once in the team config; each row opens a Trail. _Avoid_: dashboard.
+
+**Baseline**: What a step's result is compared against to see what is new or changed: the same query over an earlier time range (the previous period, the same time yesterday or last week, or a custom range) or in another Environment. Running it is a second billed query. _Avoid_: reference, control.
