@@ -604,3 +604,38 @@ test('shows facets for a Saved Query ending in fields and filters on one', async
   await expect(tenant.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
   await expect(tenant).toContainText(value);
 });
+
+test('opens a Tenant profile from the command palette and drills into its figures', async ({ page }) => {
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
+  const before = await tabs.count();
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByTestId('palette-input').fill('35');
+  await page.getByTestId('palette').getByTestId('palette-item').filter({ hasText: 'Profile of Tenant 35' }).click();
+  await expect(tabs).toHaveCount(before + 1);
+
+  // Tenant 35 is the demo's noisy one: Requests, 5xx, its Integrators and exceptions.
+  const profile = page.getByTestId('profile');
+  await expect(profile).toContainText('Tenant 35');
+  await expect(page.getByTestId('profile-requests')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('profile-5xx')).toContainText('%');
+  await expect(page.getByTestId('profile-counterparts')).toContainText('Integrator');
+  await expect(page.getByTestId('profile-exceptions')).toBeVisible({ timeout: 15_000 });
+  await expect(profile).toContainText('scanned');
+
+  // An Endpoint opens that Tenant + Endpoint's entries in a new tab.
+  const endpoint = page.getByTestId('profile-busiest').getByTestId('profile-endpoint').first();
+  const name = (await endpoint.innerText()).trim();
+  await endpoint.click();
+  await expect(tabs).toHaveCount(before + 2);
+  await expect(page.getByTestId('filters')).toContainText('Tenant = 35');
+  await expect(page.getByTestId('filters')).toContainText(name);
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+
+  // A Tenant value in the facets opens its profile from the value menu.
+  await page.getByTestId('facets').getByTestId('facet-tenant').locator('button.value').first().click();
+  await page.getByTestId('menu-open-profile').click();
+  await expect(tabs).toHaveCount(before + 3);
+  await expect(page.getByTestId('profile')).toContainText('Tenant 35');
+});

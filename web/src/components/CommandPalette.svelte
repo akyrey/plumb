@@ -72,6 +72,9 @@
         return;
       case 'find':
         session.openFind(a.filter, a.timeline);
+        return;
+      case 'profile':
+        session.openProfile(a.field, a.value);
     }
   }
 

@@ -17,7 +17,8 @@ export type PaletteAction =
   | { kind: 'view'; view: 'blank' | 'board' | 'jobs' }
   | { kind: 'saved'; queryId: string }
   | { kind: 'trail'; encoded: string }
-  | { kind: 'find'; filter: Filter; timeline: boolean };
+  | { kind: 'find'; filter: Filter; timeline: boolean }
+  | { kind: 'profile'; field: string; value: string };
 
 export interface PaletteItem {
   key: string;
@@ -144,7 +145,22 @@ function findItems(cfg: ConfigSummary, value: string, kind: ValueKind): PaletteI
         const v = fieldValue(f, value, kind);
         return v === null ? [] : [findItem(cfg, { field: name, op: 'eq', values: [v] }, false)];
       });
-  return kind === 'int' ? [...byField(true), ...request, ...byField(false)] : [...request, ...byField(false)];
+  const profiles = profileItems(cfg, value, kind);
+  return kind === 'int' ? [...byField(true), ...profiles, ...request, ...byField(false)] : [...request, ...byField(false), ...profiles];
+}
+
+/**
+ * Profiles (D55) the value can open: of the profiled fields of its kind, a
+ * number for integer fields (Tenant), text for the others (Integrator).
+ */
+function profileItems(cfg: ConfigSummary, value: string, kind: ValueKind): PaletteItem[] {
+  if (kind === 'uuid') return [];
+  return (cfg.profiles?.fields ?? []).flatMap((name) => {
+    const f = cfg.canonicalFields[name];
+    if (!f || (f.type === 'int') !== (kind === 'int') || fieldValue(f, value, kind) === null) return [];
+    const label = f.label ?? name;
+    return [{ key: `profile:${name}`, group: 'Find', label: `Profile of ${label} ${value}`, hint: `${label} profile in a new tab`, action: { kind: 'profile', field: name, value } }];
+  });
 }
 
 /**

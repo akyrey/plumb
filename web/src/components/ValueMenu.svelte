@@ -4,6 +4,7 @@
   import { SOURCE } from '../lib/results';
   import { isBinColumn } from '../lib/insightsText';
   import { parseBin, parseInsightsTime } from '../lib/time';
+  import { canProfile, fieldLabel } from '../lib/profile';
 
   const m = $derived(session.menu);
   const step = $derived(session.step);
@@ -24,6 +25,8 @@
   const canOpenAround = $derived(!!m && m.at !== undefined && !Number.isNaN(m.at));
   /** A value of a raw entry (not a stats or pattern row): its field can be grouped by Message Pattern. */
   const canGroupByPattern = $derived(!!m && !m.row && canOpenAround && !step?.pattern);
+  /** A value of a profiled Canonical Field (Tenant, Integrator): it can open that profile (D55). */
+  const profileField = $derived(m && m.value && canonical && canProfile(session.cfg, canonical) ? canonical : undefined);
   const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
 
   function close() {
@@ -79,6 +82,11 @@
     {#if canOpenTimeline}
       <button role="menuitem" class="follow" data-testid="open-timeline" onclick={() => act(() => session.openTimeline(m.value, m.at!))}>
         Open timeline of this Request
+      </button>
+    {/if}
+    {#if profileField}
+      <button role="menuitem" class="follow" data-testid="menu-open-profile" onclick={() => act(() => session.openProfile(profileField, m.value))}>
+        Open {fieldLabel(session.cfg, profileField)} profile
       </button>
     {/if}
     {#if canOpenAround}

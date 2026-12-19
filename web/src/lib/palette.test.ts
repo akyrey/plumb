@@ -162,3 +162,30 @@ describe('paletteItems finding a pasted value', () => {
     expect(items.some((i) => i.label.startsWith('Entries of Job'))).toBe(false);
   });
 });
+
+describe('paletteItems opening a profile', () => {
+  const withProfiles: ConfigSummary = {
+    ...cfg,
+    canonicalFields: { ...cfg.canonicalFields, integrator: { type: 'string', label: 'Integrator', paths: { usage: 'ClientId' } } },
+    profiles: { source: 'usage', fields: ['tenant', 'integrator'], exceptionSources: {}, endpointColumns: ['http_method', 'route'] },
+  };
+  const find = (input: string) => paletteItems(input, sources({ cfg: withProfiles })).filter((i) => i.group === 'Find');
+
+  it('offers a Tenant profile for a number, after the integer fields', () => {
+    const items = find('35');
+    expect(items.map((i) => i.label).slice(0, 3)).toEqual(['Status = 35', 'Tenant = 35', 'Profile of Tenant 35']);
+    expect(items[2]).toMatchObject({ action: { kind: 'profile', field: 'tenant', value: '35' }, hint: 'Tenant profile in a new tab' });
+    expect(items.some((i) => i.label === 'Profile of Integrator 35')).toBe(false);
+  });
+
+  it('offers an Integrator profile for text, after the string fields', () => {
+    const labels = find('acme').map((i) => i.label);
+    expect(labels.at(-1)).toBe('Profile of Integrator acme');
+    expect(labels).not.toContain('Profile of Tenant acme');
+  });
+
+  it('offers no profile for a UUID, or without profiles', () => {
+    expect(find(UUID).some((i) => i.action.kind === 'profile')).toBe(false);
+    expect(paletteItems('35', sources()).some((i) => i.action.kind === 'profile')).toBe(false);
+  });
+});
