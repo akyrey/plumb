@@ -344,6 +344,7 @@ type configSummary struct {
 type profilesSummary struct {
 	config.Profiles
 	ExceptionSources map[string][]string `json:"exceptionSources"`
+	EndpointColumns  []string            `json:"endpointColumns"`
 }
 
 func summarizeProfiles(cfg *config.Config) *profilesSummary {
@@ -357,7 +358,7 @@ func summarizeProfiles(cfg *config.Config) *profilesSummary {
 			exc[f] = s
 		}
 	}
-	return &profilesSummary{Profiles: *p, ExceptionSources: exc}
+	return &profilesSummary{Profiles: *p, ExceptionSources: exc, EndpointColumns: cfg.EndpointParts()}
 }
 
 // boardSummary is the board plus the columns its rows are grouped by.

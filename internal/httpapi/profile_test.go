@@ -18,6 +18,7 @@ func TestBootstrapIncludesProfiles(t *testing.T) {
 				Fields           []string
 				Failing          string
 				ExceptionSources map[string][]string
+				EndpointColumns  []string
 			}
 		}
 	}
@@ -29,7 +30,7 @@ func TestBootstrapIncludesProfiles(t *testing.T) {
 		t.Fatal("no profiles in bootstrap")
 	}
 	if p.Source != "usage" || strings.Join(p.Fields, ",") != "tenant,integrator" || p.Failing != "request-set-logs" ||
-		strings.Join(p.ExceptionSources["tenant"], ",") != "application" {
+		strings.Join(p.ExceptionSources["tenant"], ",") != "application" || strings.Join(p.EndpointColumns, ",") != "http_method,route" {
 		t.Errorf("profiles = %+v", p)
 	}
 }
