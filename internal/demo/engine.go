@@ -359,6 +359,9 @@ func aggregate(a aggSpec, recs []Record) any {
 		}
 		return sum(nums) / float64(len(nums))
 	case "min", "max":
+		if t, ok := timeExtreme(a.fn, field, recs); ok {
+			return t
+		}
 		if len(nums) == 0 {
 			return nil
 		}
@@ -376,6 +379,23 @@ func aggregate(a aggSpec, recs []Record) any {
 		return nums[int(math.Min(float64(len(nums)-1), math.Floor(p/100*float64(len(nums)))))]
 	}
 	return nil
+}
+
+// timeExtreme is min or max of a time field such as @timestamp.
+func timeExtreme(fn, field string, recs []Record) (time.Time, bool) {
+	var out time.Time
+	found := false
+	for _, r := range recs {
+		v, _ := r.Get(field)
+		t, ok := v.(time.Time)
+		if !ok {
+			continue
+		}
+		if !found || (fn == "max" && t.After(out)) || (fn == "min" && t.Before(out)) {
+			out, found = t, true
+		}
+	}
+	return out, found
 }
 
 func countTrue(cond string, recs []Record) any {

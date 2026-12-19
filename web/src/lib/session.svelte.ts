@@ -10,6 +10,7 @@ import * as P from './patterns';
 import * as Tabs from './tabs';
 import * as Board from './board';
 import * as C from './compare';
+import * as Profile from './profile';
 
 const POLL_START_MS = 500;
 const POLL_MAX_MS = 2000;
@@ -89,6 +90,8 @@ class Session {
   histogram = $state<RunState>(emptyRun());
   /** The current step's Baseline run, when Compare is on (D54). */
   baseline = $state<RunState>(emptyRun());
+  /** A third query beside the step's own: a profile's exceptions (D55). */
+  extra = $state<RunState>(emptyRun());
   menu = $state<MenuTarget | null>(null);
   selected = $state<number | null>(null);
   confirm = $state<{ text: string; answer: (yes: boolean) => void } | null>(null);
@@ -104,7 +107,7 @@ class Session {
   #runToken = 0;
   #baselineToken = 0;
   #baselineId: string | null = null;
-  #cache = new Map<string, { run: RunState; histogram: RunState }>();
+  #cache = new Map<string, { run: RunState; histogram: RunState; extra: RunState }>();
   #liveIds: string[] = [];
   #toastId = 0;
 
@@ -474,6 +477,40 @@ class Session {
     this.openTrail(T.requestSetStep(base, this.cfg, target, found.set.ids, found.info, `${row.endpoint} · 5xx`, found.window));
   }
 
+  // ------------------------------------------------------------ profiles (D55)
+
+  /** Opens the profile of one Tenant, Integrator or other profiled field's value, in a new tab. */
+  openProfile(field: string, value: string) {
+    if (!this.trail || !value || !Profile.canProfile(this.cfg, field)) return;
+    this.openTrail(T.newTrail(this.trail.ctx, Profile.profileStep(this.cfg, field, value)));
+  }
+
+  /** From a profile, opens some of its entries in a new tab. */
+  openProfileDrill(d: Profile.Drill) {
+    const step = this.step;
+    if (!this.trail || step?.mode !== 'profile') return;
+    this.openTrail(T.newTrail(this.trail.ctx, Profile.drillStep(this.cfg, step, d)));
+  }
+
+  /** From a profile, opens the entries of one exception class in a new tab. */
+  openProfileException(cls: string) {
+    const step = this.step;
+    if (!this.trail || step?.mode !== 'profile') return;
+    this.openTrail(T.newTrail(this.trail.ctx, Profile.exceptionStep(this.cfg, step, cls)));
+  }
+
+  /** From a profile, opens its failing (5xx) Requests as a Request Set in a new tab, under the failing Saved Query. */
+  async openProfileFailing() {
+    const step = this.step;
+    const target = this.savedQuery(this.cfg.profiles?.failing);
+    if (!this.trail || step?.mode !== 'profile' || !target) return;
+    const failing = Profile.failingStep(this.cfg, step);
+    const found = await this.#collect(failing);
+    if (!found || !this.trail) return;
+    const base = T.newTrail(this.trail.ctx, failing);
+    this.openTrail(T.requestSetStep(base, this.cfg, target, found.set.ids, found.info, failing.label, found.window));
+  }
+
   // ------------------------------------------------------------ running
 
   #scope(confirmed: boolean) {
@@ -515,7 +552,7 @@ class Session {
     const step = T.current(t);
     const r = T.stepRange(t);
     const range = r.kind === 'absolute' ? r : { kind: 'relative', ms: span(r) };
-    return JSON.stringify([t.ctx.env, t.ctx.apps, range, step.text, step.params, step.paramValues, step.sources, step.filters, step.mode, step.limit]);
+    return JSON.stringify([t.ctx.env, t.ctx.apps, range, step.text, step.params, step.paramValues, step.sources, step.filters, step.mode, step.limit, step.profile]);
   }
 
   async #execute(force: boolean) {
@@ -528,6 +565,7 @@ class Session {
     if (cached && !force) {
       this.run = cached.run;
       this.histogram = cached.histogram;
+      this.extra = cached.extra;
       void this.#executeBaseline(false);
       return;
     }
@@ -535,14 +573,18 @@ class Session {
     this.baseline = emptyRun();
     const step = T.current(this.trail);
     const scope = this.#scope(false);
-    if (!force && step.mode === 'board' && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs)) {
+    const heldMode = step.mode === 'board' || step.mode === 'profile';
+    if (!force && heldMode && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs)) {
       this.run = { ...emptyRun(), held: true };
       this.histogram = emptyRun();
+      this.extra = emptyRun();
       return;
     }
     this.run = { phase: 'starting', rows: [], startedAt: Date.now() };
     this.histogram = emptyRun();
+    this.extra = emptyRun();
     const secondary = this.#secondaryMode(step);
+    const third = this.#extraMode(step);
     const body = (confirmed: boolean, mode: string) => ({
       ...this.#scope(confirmed),
       start: scope.start,
@@ -571,19 +613,11 @@ class Session {
       this.run = { ...this.run, phase: 'running', query: res.query, range: scope };
       // After the step's own confirmation, so the two never ask at once.
       void this.#executeBaseline(force);
-      const histPromise = (secondary ? post<RunResponse>('/api/runs', body(confirmed, secondary)) : Promise.resolve(null))
-        .then((h) => {
-          if (!h) return;
-          if (token !== this.#runToken) {
-            this.#abandon(h.queryId);
-            return;
-          }
-          return this.#poll(alive, h, 'histogram');
-        })
-        .catch((err) => {
-          if (token === this.#runToken) this.histogram = { phase: 'error', rows: [], error: message(err) };
-        });
-      await Promise.all([this.#poll(alive, res, 'run'), histPromise]);
+      await Promise.all([
+        this.#poll(alive, res, 'run'),
+        this.#runBeside(alive, secondary, 'histogram', (m) => body(confirmed, m)),
+        this.#runBeside(alive, third, 'extra', (m) => body(confirmed, m)),
+      ]);
       if (token === this.#runToken && this.run.phase === 'done') {
         this.#remember(key);
       }
@@ -594,6 +628,27 @@ class Session {
     }
   }
 
+  /** Starts and polls a query run beside the step's own, into target; errors land in target. */
+  async #runBeside(alive: () => boolean, mode: string | null, target: 'histogram' | 'extra', body: (mode: string) => object) {
+    if (!mode) return;
+    try {
+      const h = await post<RunResponse>('/api/runs', body(mode));
+      if (!alive()) {
+        this.#abandon(h.queryId);
+        return;
+      }
+      await this.#poll(alive, h, target);
+    } catch (err) {
+      if (alive()) this[target] = { phase: 'error', rows: [], error: message(err) };
+    }
+  }
+
+  /** A profile's exceptions, when some Log Source has both its field and exception_class. */
+  #extraMode(step: T.Step): string | null {
+    if (step.mode !== 'profile' || !step.profile) return null;
+    return this.cfg.profiles?.exceptionSources[step.profile]?.length ? 'profile-exceptions' : null;
+  }
+
   /**
    * The query run beside a step's own, into `histogram`: the histogram, a
    * board's sparklines when the team asked for them, or none.
@@ -601,14 +656,16 @@ class Session {
   #secondaryMode(step: T.Step): string | null {
     // The Jobs view has no histogram: it would scan the same logs again (docs/adr/0005).
     if (step.mode === 'jobs') return null;
+    if (step.mode === 'profile') return 'profile-trend';
     if (step.mode !== 'board') return 'histogram';
     return this.cfg.board?.trend ? 'board-trend' : null;
   }
 
-  async #poll(alive: () => boolean, res: RunResponse, target: 'run' | 'histogram' | 'baseline') {
+  async #poll(alive: () => boolean, res: RunResponse, target: 'run' | 'histogram' | 'baseline' | 'extra') {
     this.#liveIds.push(res.queryId);
     let wait = POLL_START_MS;
-    if (target === 'histogram') this.histogram = { phase: 'running', rows: [], query: res.query, bin: res.bin };
+    // Runs beside the step's own start here; the Baseline set its own state (with its window) already.
+    if (target === 'histogram' || target === 'extra') this[target] = { phase: 'running', rows: [], query: res.query, bin: res.bin };
     for (;;) {
       if (!alive()) return;
       let r: QueryResult;
@@ -641,7 +698,7 @@ class Session {
   }
 
   #remember(key: string) {
-    this.#cache.set(key, { run: this.run, histogram: this.histogram });
+    this.#cache.set(key, { run: this.run, histogram: this.histogram, extra: this.extra });
     while (this.#cache.size > CACHE_SIZE) this.#cache.delete(this.#cache.keys().next().value!);
   }
 
@@ -658,6 +715,7 @@ class Session {
     if (this.baseline.phase === 'starting' || this.baseline.phase === 'running') this.baseline = { ...this.baseline, phase: 'cancelled', error: 'Cancelled.' };
     this.run = { ...this.run, phase: 'cancelled', error: 'Cancelled.' };
     this.histogram = { ...this.histogram, phase: this.histogram.phase === 'done' ? 'done' : 'cancelled' };
+    this.extra = { ...this.extra, phase: this.extra.phase === 'done' ? 'done' : 'cancelled' };
   }
 
   // ------------------------------------------------------------ compare (D54)
@@ -747,7 +805,7 @@ class Session {
       this.baseline = { ...this.baseline, phase: 'running', query: res.query, range: window };
       await this.#poll(alive, res, 'baseline');
       if (alive() && this.baseline.phase === 'done') {
-        this.#cache.set(key, { run: this.baseline, histogram: emptyRun() });
+        this.#cache.set(key, { run: this.baseline, histogram: emptyRun(), extra: emptyRun() });
         while (this.#cache.size > CACHE_SIZE) this.#cache.delete(this.#cache.keys().next().value!);
       }
     } catch (err) {

@@ -49,3 +49,5 @@
 **Board**: The Endpoint health overview plumb opens on: per Endpoint, Request volume, error rates and latency over the selected Environment, Apps and time range, with Endpoints over the team's thresholds flagged. Declared once in the team config; each row opens a Trail. _Avoid_: dashboard.
 
 **Baseline**: What a step's result is compared against to see what is new or changed: the same query over an earlier time range (the previous period, the same time yesterday or last week, or a custom range) or in another Environment. Running it is a second billed query. _Avoid_: reference, control.
+
+**Profile**: A summary of one Tenant or one Integrator over the selected Environment, Apps and time range: Request volume over time, error rates, top Endpoints, the Integrators calling on the Tenant's behalf (or the Tenants the Integrator acts for) and recent exceptions. It is a Trail step; each figure opens a Drill-down in a new tab. _Avoid_: customer page, dashboard; not an AWS profile (see AWS Session).

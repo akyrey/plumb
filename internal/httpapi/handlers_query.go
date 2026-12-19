@@ -35,12 +35,16 @@ const (
 	// ModeBoard and ModeBoardTrend run the Endpoint health board (docs/adr/0006).
 	ModeBoard      = "board"
 	ModeBoardTrend = "board-trend"
+	// ModeProfile and its companions run a Tenant / Integrator profile (D55).
+	ModeProfile           = "profile"
+	ModeProfileTrend      = "profile-trend"
+	ModeProfileExceptions = "profile-exceptions"
 )
 
 // auxiliary reports whether a mode only supports the step's main query
 // (histogram, sparklines): it gets the full row limit and no history entry.
 func auxiliary(mode string) bool {
-	return mode == ModeHistogram || mode == ModeBoardTrend
+	return mode == ModeHistogram || mode == ModeBoardTrend || mode == ModeProfileTrend || mode == ModeProfileExceptions
 }
 
 // scope is where and when a query runs.
@@ -118,8 +122,25 @@ func compile(c *query.Compiler, in query.Input, mode string, span time.Duration)
 		bin := query.BinForBuckets(span, query.SparkBuckets)
 		q, err := c.BoardTrend(in, bin)
 		return q, query.FormatBin(bin), err
+	case ModeProfile, ModeProfileTrend, ModeProfileExceptions:
+		return compileProfile(c, in, mode, span)
 	default:
 		return "", "", fmt.Errorf("unknown mode %q", mode)
+	}
+}
+
+func compileProfile(c *query.Compiler, in query.Input, mode string, span time.Duration) (string, string, error) {
+	switch mode {
+	case ModeProfileTrend:
+		bin := query.BinFor(span)
+		q, err := c.ProfileTrend(in, bin)
+		return q, query.FormatBin(bin), err
+	case ModeProfileExceptions:
+		q, err := c.ProfileExceptions(in)
+		return q, "", err
+	default:
+		q, err := c.Profile(in)
+		return q, "", err
 	}
 }
 
@@ -318,6 +339,29 @@ type configSummary struct {
 	RequestIDField  string                           `json:"requestIdField"`
 	Timeline        config.Timeline                  `json:"timeline"`
 	Board           *boardSummary                    `json:"board,omitempty"`
+	Profiles        *profilesSummary                 `json:"profiles,omitempty"`
+}
+
+// profilesSummary is the profiles with defaults applied, plus, per profiled
+// field, the Log Sources its exceptions are read from (none: no exceptions).
+type profilesSummary struct {
+	config.Profiles
+	ExceptionSources map[string][]string `json:"exceptionSources"`
+	EndpointColumns  []string            `json:"endpointColumns"`
+}
+
+func summarizeProfiles(cfg *config.Config) *profilesSummary {
+	p := cfg.EffectiveProfiles()
+	if p == nil {
+		return nil
+	}
+	exc := make(map[string][]string, len(p.Fields))
+	for _, f := range p.Fields {
+		if s := cfg.ExceptionSources(f); len(s) > 0 {
+			exc[f] = s
+		}
+	}
+	return &profilesSummary{Profiles: *p, ExceptionSources: exc, EndpointColumns: cfg.EndpointParts()}
 }
 
 // boardSummary is the board plus the columns its rows are grouped by.
@@ -358,5 +402,6 @@ func summarize(cfg *config.Config) configSummary {
 		RequestIDField: RequestIDField,
 		Timeline:       cfg.Timeline,
 		Board:          summarizeBoard(cfg),
+		Profiles:       summarizeProfiles(cfg),
 	}
 }

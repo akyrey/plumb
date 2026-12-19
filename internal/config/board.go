@@ -107,21 +107,27 @@ func validateBoardSource(cfg *Config, b *Board, p *problems) {
 		p.add("board.source: unknown Log Source %q", b.Source)
 		return
 	}
+	checkRequestFields(cfg, "board", b.Source, p)
+}
+
+// checkRequestFields checks that the endpoint and status Canonical Fields
+// can be read from source, the Log Source with one entry per Request.
+func checkRequestFields(cfg *Config, where, source string, p *problems) {
 	if _, ok := cfg.CanonicalFields[EndpointField]; !ok {
-		p.add("board: needs a Canonical Field named %q (HTTP method + route name)", EndpointField)
+		p.add("%s: needs a Canonical Field named %q (HTTP method + route name)", where, EndpointField)
 	} else {
 		for _, part := range cfg.EndpointParts() {
-			if cfg.CanonicalFields[part].Paths[b.Source] == "" {
-				p.add("board: Canonical Field %q (part of %s) has no path in Log Source %q", part, EndpointField, b.Source)
+			if cfg.CanonicalFields[part].Paths[source] == "" {
+				p.add("%s: Canonical Field %q (part of %s) has no path in Log Source %q", where, part, EndpointField, source)
 			}
 		}
 	}
 	status, ok := cfg.CanonicalFields[StatusField]
 	switch {
 	case !ok:
-		p.add("board: needs a Canonical Field named %q (the HTTP status)", StatusField)
-	case status.Paths[b.Source] == "":
-		p.add("board: Canonical Field %q has no path in Log Source %q", StatusField, b.Source)
+		p.add("%s: needs a Canonical Field named %q (the HTTP status)", where, StatusField)
+	case status.Paths[source] == "":
+		p.add("%s: Canonical Field %q has no path in Log Source %q", where, StatusField, source)
 	}
 }
 

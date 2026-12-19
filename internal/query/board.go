@@ -80,29 +80,53 @@ func (c *Compiler) BoardTrend(in Input, bin time.Duration) (string, error) {
 // latency. It returns the commands and the group-by columns.
 func (c *Compiler) boardPrefix(in Input, withLatency bool) ([]string, []string, error) {
 	b := c.cfg.Board
-	sources := []string{b.Source}
-	cmds, err := c.contextCommands(Input{Sources: sources, Filters: in.Filters})
+	cmds, err := c.contextCommands(Input{Sources: []string{b.Source}, Filters: in.Filters})
 	if err != nil {
 		return nil, nil, err
 	}
-	var named, groups []string
-	for _, part := range c.cfg.EndpointParts() {
-		path := c.cfg.CanonicalFields[part].Paths[b.Source]
-		if path == "" {
-			return nil, nil, fmt.Errorf("canonical field %q has no path in Log Source %q", part, b.Source)
-		}
-		groups = append(groups, part)
-		if path != part {
-			named = append(named, fields.QuotePath(path)+" as "+part)
-		}
+	named, groups, err := c.requestFields(b.Source, true)
+	if err != nil {
+		return nil, nil, err
 	}
-	status := c.cfg.CanonicalFields[config.StatusField].Paths[b.Source]
-	if status == "" {
-		return nil, nil, fmt.Errorf("canonical field %q has no path in Log Source %q", config.StatusField, b.Source)
-	}
-	named = append(named, fields.QuotePath(status)+" as "+boardStatusAlias)
 	if withLatency {
 		named = append(named, fields.QuotePath(b.Latency.Path)+" as "+boardLatencyAlias)
 	}
 	return append(cmds, "fields "+strings.Join(named, ", ")), groups, nil
+}
+
+// requestFields names, in a Log Source with one entry per Request, the
+// Endpoint parts (withEndpoint) and the status (as boardStatusAlias). It
+// returns the named fields and the Endpoint columns to group by.
+func (c *Compiler) requestFields(source string, withEndpoint bool) ([]string, []string, error) {
+	var named, groups []string
+	if withEndpoint {
+		for _, part := range c.cfg.EndpointParts() {
+			expr, err := c.namedPath(part, source)
+			if err != nil {
+				return nil, nil, err
+			}
+			groups = append(groups, part)
+			if expr != "" {
+				named = append(named, expr)
+			}
+		}
+	}
+	status := c.cfg.CanonicalFields[config.StatusField].Paths[source]
+	if status == "" {
+		return nil, nil, fmt.Errorf("canonical field %q has no path in Log Source %q", config.StatusField, source)
+	}
+	return append(named, fields.QuotePath(status)+" as "+boardStatusAlias), groups, nil
+}
+
+// namedPath reads Canonical Field name from source under its own name: ""
+// when the path already is the name.
+func (c *Compiler) namedPath(name, source string) (string, error) {
+	path := c.cfg.CanonicalFields[name].Paths[source]
+	if path == "" {
+		return "", fmt.Errorf("canonical field %q has no path in Log Source %q", name, source)
+	}
+	if path == name {
+		return "", nil
+	}
+	return fields.QuotePath(path) + " as " + name, nil
 }
