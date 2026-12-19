@@ -176,10 +176,13 @@ func (s *Session) BeginLogin(ctx context.Context) (LoginStatus, error) {
 	if prev != nil {
 		prev.cancel()
 	}
+	// Taken before the wait starts: endFlow overwrites flow.status (under
+	// flowMu) as soon as the wait ends, and the caller needs the user code.
+	started := flow.status
 	go func() {
 		s.endFlow(flow, s.FinishLogin(waitCtx, l))
 	}()
-	return flow.status, nil
+	return started, nil
 }
 
 // endFlow records the outcome, unless the flow was replaced or cancelled.

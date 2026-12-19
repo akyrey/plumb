@@ -297,6 +297,22 @@ func TestBeginLoginReportsProgress(t *testing.T) {
 	}
 }
 
+// BeginLogin must report the sign-in it started (pending, with the user code),
+// even when the wait behind it ends at once: the caller shows that code.
+func TestBeginLoginReturnsPendingEvenWhenTheWaitEndsAtOnce(t *testing.T) {
+	const attempts = 200
+	for i := range attempts {
+		f := newFixture(t)
+		st, err := f.s.BeginLogin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.State != LoginPending || st.UserCode == "" {
+			t.Fatalf("attempt %d: BeginLogin = %+v", i, st)
+		}
+	}
+}
+
 func TestLogoutCancelsPendingLogin(t *testing.T) {
 	f := newFixture(t)
 	block := make(chan struct{})
