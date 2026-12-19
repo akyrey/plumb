@@ -64,6 +64,9 @@ type runRequest struct {
 	// Title and Trail are recorded in the personal history.
 	Title string `json:"title"`
 	Trail string `json:"trail"`
+	// Baseline marks the second run of a step compared with a Baseline
+	// (DECISIONS D54): same guardrails, but not a new History entry.
+	Baseline bool `json:"baseline"`
 }
 
 type runResponse struct {
@@ -193,7 +196,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		failErr(w, err)
 		return
 	}
-	if !auxiliary(req.Mode) {
+	if !auxiliary(req.Mode) && !req.Baseline {
 		s.recordHistory(r.Context(), req, q)
 	}
 	ok(w, runResponse{QueryID: id, Query: q, Bin: bin})

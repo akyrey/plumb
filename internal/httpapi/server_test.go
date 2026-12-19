@@ -549,3 +549,28 @@ func TestReloadInvalidatesCatalogOnPatternChange(t *testing.T) {
 		t.Error("catalog should be invalidated after the pattern changed")
 	}
 }
+
+// A Compare Baseline (DECISIONS D54) goes through the same guardrails as the
+// step it compares, and is not a new History entry.
+func TestBaselineRunKeepsGuardrailsAndSkipsHistory(t *testing.T) {
+	h := newHarness(t, nil)
+	in := map[string]any{"text": "stats count(*) by route", "sources": []string{"usage"}}
+
+	rec, env := h.do("POST", "/api/runs", scopeBody("production", 8*24*hour, map[string]any{"input": in, "baseline": true}))
+	if rec.Code != http.StatusConflict || env.Error.Code != CodeConfirm {
+		t.Fatalf("want confirmation for a long production Baseline, got %d %s", rec.Code, rec.Body)
+	}
+	rec, _ = h.do("POST", "/api/runs", scopeBody("production", 8*24*hour, map[string]any{"input": in, "baseline": true, "confirmed": true, "limit": 500}))
+	if rec.Code != 200 {
+		t.Fatalf("confirmed Baseline: %d %s", rec.Code, rec.Body)
+	}
+	if got := h.logs.limits[len(h.logs.limits)-1]; got != 500 {
+		t.Errorf("limit = %d, want the step's own", got)
+	}
+	_, env = h.do("GET", "/api/history", nil)
+	var hist []personal.HistoryEntry
+	json.Unmarshal(env.Data, &hist)
+	if len(hist) != 0 {
+		t.Errorf("history = %+v, want none for a Baseline", hist)
+	}
+}
