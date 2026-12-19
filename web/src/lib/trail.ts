@@ -90,10 +90,12 @@ export interface Step {
   jobSort?: JobSort;
   /** Board: the column rows are sorted by, as "key:asc|desc" (see board.ts). */
   boardSort?: string;
+  /** Profile (D55): the Canonical Field summarised; its value is the step's filter on it (profile.ts). */
+  profile?: string;
 }
 
-export type StepMode = 'query' | 'entries' | 'jobs' | 'board';
-const MODES: readonly StepMode[] = ['query', 'entries', 'jobs', 'board'];
+export type StepMode = 'query' | 'entries' | 'jobs' | 'board' | 'profile';
+const MODES: readonly StepMode[] = ['query', 'entries', 'jobs', 'board', 'profile'];
 
 export interface Trail {
   v: number;
@@ -171,7 +173,8 @@ export function newTrail(ctx: TrailContext, step: Step): Trail {
 }
 
 export function toInput(s: Step): QueryInput {
-  return { text: s.text, params: s.params, paramValues: s.paramValues, sources: s.sources, filters: s.filters };
+  const input: QueryInput = { text: s.text, params: s.params, paramValues: s.paramValues, sources: s.sources, filters: s.filters };
+  return s.profile ? { ...input, profile: s.profile } : input;
 }
 
 // ---------------------------------------------------------------- fields
@@ -517,6 +520,7 @@ function isValidView(x: Step): boolean {
     (x.anchor === undefined || Number.isFinite(x.anchor)) &&
     (x.pattern === undefined || typeof x.pattern === 'string') &&
     (x.boardSort === undefined || isBoardSort(x.boardSort)) &&
+    (x.profile === undefined || typeof x.profile === 'string') &&
     isValidJobsView(x)
   );
 }

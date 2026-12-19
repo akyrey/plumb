@@ -70,7 +70,7 @@ function share(part: number, whole: number): number {
 }
 
 /** The endpoint Canonical Field's value of a row: its parts joined by a space (D4). */
-export function endpointOf(row: Row, board: BoardConfig): string {
+export function endpointOf(row: Row, board: Pick<BoardConfig, 'endpointColumns'>): string {
   return board.endpointColumns.map((c) => row[c] ?? '').join(' ');
 }
 

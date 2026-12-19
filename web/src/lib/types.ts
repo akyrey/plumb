@@ -84,6 +84,20 @@ export interface BoardConfig {
   endpointColumns: string[];
 }
 
+/** Mirrors httpapi.profilesSummary: Tenant / Integrator profiles (D55), defaults applied. */
+export interface ProfilesConfig {
+  /** Log Source with one entry per Request. */
+  source: string;
+  /** Canonical Fields a profile can be opened for. */
+  fields: string[];
+  /** Saved Query opened on the failing Requests, as a Request Set. */
+  failing?: string;
+  /** Per profiled field, the Log Sources its exceptions are read from; absent: none. */
+  exceptionSources: Record<string, string[]>;
+  /** Columns an Endpoint is grouped by: the endpoint field's parts. */
+  endpointColumns: string[];
+}
+
 export interface ConfigSummary {
   dir: string;
   region: string;
@@ -94,6 +108,7 @@ export interface ConfigSummary {
   requestIdField: string;
   timeline?: TimelineConfig;
   board?: BoardConfig;
+  profiles?: ProfilesConfig;
 }
 
 export interface App {
@@ -170,6 +185,8 @@ export interface QueryInput {
   paramValues?: Record<string, string>;
   sources?: string[];
   filters?: Filter[];
+  /** The Canonical Field a profile step summarises (D55). */
+  profile?: string;
 }
 
 export type Row = Record<string, string>;
