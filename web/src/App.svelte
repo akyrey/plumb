@@ -16,6 +16,7 @@
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import TeamConfigDialog from './components/TeamConfigDialog.svelte';
   import Board from './components/Board.svelte';
+  import Profile from './components/Profile.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import { layout } from './lib/layout.svelte';
   import { installShortcuts } from './lib/shortcuts';
@@ -39,6 +40,7 @@
     boot?.identityError?.code === 'credentials' || boot?.catalogError?.code === 'credentials',
   );
   const board = $derived(session.step?.mode === 'board' ? session.boot?.config.board : undefined);
+  const profiles = $derived(session.step?.mode === 'profile' ? session.boot?.config.profiles : undefined);
   const notConfigured = $derived(
     boot?.identityError?.code === 'not_configured' || boot?.catalogError?.code === 'not_configured',
   );
@@ -95,6 +97,8 @@
           <Breadcrumbs />
           {#if board}
             <Board {board} />
+          {:else if profiles}
+            <Profile {profiles} />
           {:else}
             <div class="slot" bind:this={editorEl}><StepEditor /></div>
             {#if !layout.collapsed('editor')}
