@@ -8,6 +8,7 @@
   import { computeFacets, FACET_TOP, facetSpecs, splitTop, type Facet, type FacetValue } from '../lib/facets';
   import { formatCount, type DisplayRow } from '../lib/results';
   import { sourceColorClass } from '../lib/sourceColors';
+  import { menuScope } from '../lib/tailMenu';
   import CollapseButton from './CollapseButton.svelte';
   import Splitter from './Splitter.svelte';
 
@@ -22,13 +23,14 @@
   let expanded = $state<string[]>([]);
   let newPath = $state('');
   let el: HTMLElement | undefined = $state();
+  const scoped = menuScope();
 
   function toggle(key: string) {
     expanded = expanded.includes(key) ? expanded.filter((k) => k !== key) : [...expanded, key];
   }
 
   function openMenu(e: MouseEvent, facet: Facet, v: FacetValue) {
-    session.menu = { x: e.clientX, y: e.clientY, path: facet.spec.field, value: v.value };
+    session.menu = scoped({ x: e.clientX, y: e.clientY, path: facet.spec.field, value: v.value });
   }
 
   function addPath(e: SubmitEvent) {

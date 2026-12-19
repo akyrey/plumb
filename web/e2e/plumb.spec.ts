@@ -604,3 +604,40 @@ test('shows facets for a Saved Query ending in fields and filters on one', async
   await expect(tenant.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
   await expect(tenant).toContainText(value);
 });
+
+test('filters Live Tail locally from a facet without restarting the stream', async ({ page }) => {
+  await writeQuery(page);
+  await page.getByTestId('tail-toggle').click();
+  const tail = page.getByTestId('live-tail');
+  await expect(tail).toContainText('live', { timeout: 10_000 });
+  const table = tail.getByTestId('tail-table');
+  await expect(table.locator('.row:not(.head)').first()).toBeVisible({ timeout: 10_000 });
+  // Wait for entries from more than one Log Source, so showing one hides some.
+  const sources = tail.getByTestId('facets').getByTestId('facet-@source');
+  await expect(sources.locator('button.value')).not.toHaveCount(1, { timeout: 15_000 });
+  const count = tail.getByTestId('tail-count');
+  const before = Number((await count.innerText()).match(/^(\d+) shown/)![1]);
+
+  const first = sources.locator('button.value').first();
+  const value = (await first.locator('.name').innerText()).trim();
+  await first.click();
+  const menu = page.getByTestId('value-menu');
+  await expect(menu.getByRole('menuitem', { name: /Filter: = this value \(restarts Live Tail\)/ })).toBeVisible();
+  await menu.getByTestId('menu-tail-show').click();
+
+  // A local filter: a chip, no new Trail step, and the buffered entries are kept.
+  const chip = tail.getByTestId('tail-filter-chip');
+  await expect(chip).toHaveText(new RegExp(`Log Source = ${value}`, 'i'));
+  await expect(page.getByTestId('filters')).toHaveCount(0);
+  await expect(count).toHaveText(/^\d+ shown of \d+/);
+  const total = Number((await count.innerText()).match(/ of (\d+)/)![1]);
+  expect(total).toBeGreaterThanOrEqual(before);
+  await expect(table.locator('.row:not(.head)').first()).toBeVisible();
+  await expect(sources.locator('button.value')).toHaveCount(1);
+  await expect(tail.getByTestId('tail-sources-button')).toHaveText(new RegExp(value, 'i'));
+
+  await chip.getByRole('button', { name: /Remove local filter/ }).click();
+  await expect(chip).toHaveCount(0);
+  await expect(count).not.toContainText(' of ');
+  await expect(sources.locator('button.value')).not.toHaveCount(1);
+});

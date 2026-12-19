@@ -63,6 +63,8 @@ export interface MenuTarget {
   row?: Row;
   /** Time of the entry the value came from (epoch ms), for "Open timeline". */
   at?: number;
+  /** Set inside Live Tail: show only / hide the value locally, without restarting the stream (D56). */
+  local?: (op: 'eq' | 'neq') => void;
 }
 
 export interface Toast {

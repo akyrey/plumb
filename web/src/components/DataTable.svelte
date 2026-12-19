@@ -5,6 +5,7 @@
   import { session } from '../lib/session.svelte';
   import { parseTimestamp } from '../lib/timeline';
   import { sourceColorClass } from '../lib/sourceColors';
+  import { menuScope } from '../lib/tailMenu';
   import { cellValue, columnLayout, gridTemplate, SOURCE, TIMESTAMP, type DisplayRow } from '../lib/results';
 
   const ROW_HEIGHT = 26;
@@ -26,6 +27,7 @@
   let { rows, columns, entries, groupCols = [], selected, onselect, resetKey, testid = 'results-table' }: Props = $props();
 
   let scroller: HTMLDivElement | undefined = $state();
+  const scoped = menuScope();
   // Data rows are absolutely positioned (virtualised), so they cannot size their
   // grid from content without drifting from the header: they copy its width.
   let headWidth = $state(0);
@@ -58,7 +60,7 @@
       onselect(row.index);
       return;
     }
-    session.menu = { x: e.clientX, y: e.clientY, path: col, value, source: row.source || undefined, row: entries ? undefined : row.raw, at: parseTimestamp(row.raw[TIMESTAMP]) };
+    session.menu = scoped({ x: e.clientX, y: e.clientY, path: col, value, source: row.source || undefined, row: entries ? undefined : row.raw, at: parseTimestamp(row.raw[TIMESTAMP]) });
   }
 </script>
 
