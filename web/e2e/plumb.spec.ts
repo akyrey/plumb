@@ -604,3 +604,35 @@ test('shows facets for a Saved Query ending in fields and filters on one', async
   await expect(tenant.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
   await expect(tenant).toContainText(value);
 });
+
+test('compares a step with a Baseline: new exceptions, a link that keeps it, and an overlaid chart', async ({ page }) => {
+  // The demo's production has an incident in its last hour that the hour before lacks.
+  await page.getByTestId('env-select').selectOption('production');
+  await openSaved(page, 'Exceptions by class');
+  const select = page.getByTestId('compare-select');
+  await expect(page.getByTestId('compare-table')).toHaveCount(0);
+
+  await select.selectOption({ label: 'Previous period' });
+  const table = page.getByTestId('compare-table');
+  await expect(table).toBeVisible({ timeout: 15_000 });
+  const added = table.locator('[data-testid="compare-row"][data-status="new"]');
+  await expect(added.filter({ hasText: 'InventoryTimeoutException' })).toHaveCount(1);
+  // Biggest change first, so the incident leads.
+  await expect(table.getByTestId('compare-row').first()).toContainText('InventoryTimeoutException');
+  // The Baseline is a second billed query: its bytes show next to the step's.
+  await expect(page.getByTestId('compare-status')).toContainText('scanned');
+
+  // Compare is part of the step: a link reopens it.
+  await page.reload();
+  await expect(page.getByTestId('compare-select')).toHaveValue('previous');
+  await expect(page.getByTestId('compare-table')).toBeVisible({ timeout: 15_000 });
+
+  await page.getByTestId('compare-select').selectOption({ label: 'Off' });
+  await expect(page.getByTestId('compare-table')).toHaveCount(0);
+  await expect(page.getByTestId('results-table')).toBeVisible();
+
+  // A time series gets the Baseline drawn over it, lined up on the current range.
+  await openSaved(page, 'Server errors over time');
+  await page.getByTestId('compare-select').selectOption({ label: 'Same time yesterday' });
+  await expect(page.getByTestId('series')).toContainText('errors (baseline)', { timeout: 15_000 });
+});

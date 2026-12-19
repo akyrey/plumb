@@ -9,6 +9,7 @@ import * as T from './trail';
 import * as P from './patterns';
 import * as Tabs from './tabs';
 import * as Board from './board';
+import * as C from './compare';
 
 const POLL_START_MS = 500;
 const POLL_MAX_MS = 2000;
@@ -84,6 +85,8 @@ class Session {
   tabs = $state<Tabs.Tabs | null>(null);
   run = $state<RunState>(emptyRun());
   histogram = $state<RunState>(emptyRun());
+  /** The current step's Baseline run, when Compare is on (D54). */
+  baseline = $state<RunState>(emptyRun());
   menu = $state<MenuTarget | null>(null);
   selected = $state<number | null>(null);
   confirm = $state<{ text: string; answer: (yes: boolean) => void } | null>(null);
@@ -97,6 +100,8 @@ class Session {
   busy = $state('');
 
   #runToken = 0;
+  #baselineToken = 0;
+  #baselineId: string | null = null;
   #cache = new Map<string, { run: RunState; histogram: RunState }>();
   #liveIds: string[] = [];
   #toastId = 0;
@@ -476,13 +481,14 @@ class Session {
   }
 
   /** Runs fn; on a guardrail 409 asks the user and retries with confirmation. */
-  async #withConfirm<R>(fn: (confirmed: boolean) => Promise<R>, token?: number): Promise<R | null> {
+  async #withConfirm<R>(fn: (confirmed: boolean) => Promise<R>, token?: number, what?: string): Promise<R | null> {
     try {
       return await fn(false);
     } catch (err) {
       if (!(err instanceof ApiError) || err.code !== 'confirmation_required') throw err;
       this.#dismissConfirm();
-      const yes = await new Promise<boolean>((answer) => (this.confirm = { text: err.message, answer }));
+      const text = what ? `${what}: ${err.message}` : err.message;
+      const yes = await new Promise<boolean>((answer) => (this.confirm = { text, answer }));
       this.confirm = null;
       // The user may have moved on while the dialog was open.
       if (token !== undefined && token !== this.#runToken) return null;
@@ -520,8 +526,11 @@ class Session {
     if (cached && !force) {
       this.run = cached.run;
       this.histogram = cached.histogram;
+      void this.#executeBaseline(false);
       return;
     }
+    this.#stopBaseline();
+    this.baseline = emptyRun();
     const step = T.current(this.trail);
     const scope = this.#scope(false);
     if (!force && step.mode === 'board' && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs)) {
@@ -543,6 +552,7 @@ class Session {
       trail: T.encodeTrail(this.trail!),
     });
     let confirmed = false;
+    const alive = () => token === this.#runToken;
     try {
       const res = await this.#withConfirm(async (c) => {
         confirmed = c;
@@ -557,6 +567,8 @@ class Session {
         return;
       }
       this.run = { ...this.run, phase: 'running', query: res.query, range: scope };
+      // After the step's own confirmation, so the two never ask at once.
+      void this.#executeBaseline(force);
       const histPromise = (secondary ? post<RunResponse>('/api/runs', body(confirmed, secondary)) : Promise.resolve(null))
         .then((h) => {
           if (!h) return;
@@ -564,12 +576,12 @@ class Session {
             this.#abandon(h.queryId);
             return;
           }
-          return this.#poll(token, h, 'histogram');
+          return this.#poll(alive, h, 'histogram');
         })
         .catch((err) => {
           if (token === this.#runToken) this.histogram = { phase: 'error', rows: [], error: message(err) };
         });
-      await Promise.all([this.#poll(token, res, 'run'), histPromise]);
+      await Promise.all([this.#poll(alive, res, 'run'), histPromise]);
       if (token === this.#runToken && this.run.phase === 'done') {
         this.#remember(key);
       }
@@ -591,20 +603,20 @@ class Session {
     return this.cfg.board?.trend ? 'board-trend' : null;
   }
 
-  async #poll(token: number, res: RunResponse, target: 'run' | 'histogram') {
+  async #poll(alive: () => boolean, res: RunResponse, target: 'run' | 'histogram' | 'baseline') {
     this.#liveIds.push(res.queryId);
     let wait = POLL_START_MS;
     if (target === 'histogram') this.histogram = { phase: 'running', rows: [], query: res.query, bin: res.bin };
     for (;;) {
-      if (token !== this.#runToken) return;
+      if (!alive()) return;
       let r: QueryResult;
       try {
         r = await get<QueryResult>(`/api/runs/${encodeURIComponent(res.queryId)}`);
       } catch (err) {
-        if (token === this.#runToken) this[target] = { ...this[target], phase: 'error', error: message(err) };
+        if (alive()) this[target] = { ...this[target], phase: 'error', error: message(err) };
         return;
       }
-      if (token !== this.#runToken) return;
+      if (!alive()) return;
       const terminal = !['Scheduled', 'Running'].includes(r.status);
       const failed = terminal && r.status !== 'Complete';
       this[target] = {
@@ -638,10 +650,109 @@ class Session {
 
   cancel() {
     this.#runToken++;
+    this.#baselineToken++;
     this.#dismissConfirm();
     this.#stopLive();
+    if (this.baseline.phase === 'starting' || this.baseline.phase === 'running') this.baseline = { ...this.baseline, phase: 'cancelled', error: 'Cancelled.' };
     this.run = { ...this.run, phase: 'cancelled', error: 'Cancelled.' };
     this.histogram = { ...this.histogram, phase: this.histogram.phase === 'done' ? 'done' : 'cancelled' };
+  }
+
+  // ------------------------------------------------------------ compare (D54)
+
+  /** Turns Compare on with a Baseline, or off; runs only the Baseline, never the step again. */
+  setCompare(compare: C.Compare | undefined) {
+    if (!this.trail || !this.tabs) return;
+    const selected = this.selected;
+    this.#setTabs(Tabs.withActiveTrail(this.tabs, T.setCompare(this.trail, compare)));
+    this.selected = selected;
+    history.replaceState(null, '', T.hashFor(this.trail));
+    void this.#executeBaseline(false);
+  }
+
+  /** Words for the current step's Baseline ("previous period", an Environment's label); empty when Compare is off. */
+  get baselineLabel(): string {
+    const c = this.step?.compare;
+    if (!c) return '';
+    return C.describeCompare(c, (n) => this.boot?.catalog?.environments.find((e) => e.name === n)?.label ?? n);
+  }
+
+  /** The window the step's own result covers: the one it ran over, else its range now. */
+  #currentWindow(): { start: number; end: number } {
+    return this.run.range ?? resolve(T.stepRange(this.trail!));
+  }
+
+  #stopBaseline() {
+    this.#baselineToken++;
+    const id = this.#baselineId;
+    this.#baselineId = null;
+    if (!id) return;
+    this.#liveIds = this.#liveIds.filter((x) => x !== id);
+    this.#abandon(id);
+  }
+
+  /**
+   * Runs the current step's Baseline when Compare is on: the same query over
+   * the Baseline's window and Environment, through the same endpoint, so the
+   * server's guardrails (D28) apply to it too. Cached like the step's own run.
+   */
+  async #executeBaseline(force: boolean) {
+    this.#stopBaseline();
+    const token = this.#baselineToken;
+    const alive = () => token === this.#baselineToken;
+    const trail = this.trail;
+    const step = trail ? T.current(trail) : null;
+    if (!trail || !step?.compare || !C.canCompare(step)) {
+      this.baseline = emptyRun();
+      return;
+    }
+    const compare = step.compare;
+    if (C.comparesWithItself(compare, trail.ctx.env)) {
+      this.baseline = { phase: 'error', rows: [], error: 'The Baseline is the Environment shown: pick another one.' };
+      return;
+    }
+    const window = C.baselineWindow(compare, this.#currentWindow());
+    const environment = C.baselineEnv(compare, trail.ctx.env);
+    // The step's own key fixes its window (or span, when relative); compare fixes the Baseline's.
+    const key = JSON.stringify([this.#cacheKey(), compare]);
+    const cached = this.#cache.get(key);
+    if (cached && !force) {
+      this.baseline = cached.run;
+      return;
+    }
+    this.baseline = { phase: 'starting', rows: [], startedAt: Date.now() };
+    const body = (confirmed: boolean) => ({
+      environment,
+      apps: trail.ctx.apps,
+      ...window,
+      confirmed,
+      input: T.toInput(step),
+      mode: step.mode,
+      limit: step.limit ?? DEFAULT_LIMIT,
+      baseline: true,
+    });
+    try {
+      const res = await this.#withConfirm((c) => post<RunResponse>('/api/runs', body(c)), undefined, `Baseline (${this.baselineLabel})`);
+      if (!alive()) {
+        if (res) this.#abandon(res.queryId);
+        return;
+      }
+      if (!res) {
+        this.baseline = { phase: 'cancelled', rows: [], error: 'Baseline not run: confirmation declined.' };
+        return;
+      }
+      this.#baselineId = res.queryId;
+      this.baseline = { ...this.baseline, phase: 'running', query: res.query, range: window };
+      await this.#poll(alive, res, 'baseline');
+      if (alive() && this.baseline.phase === 'done') {
+        this.#cache.set(key, { run: this.baseline, histogram: emptyRun() });
+        while (this.#cache.size > CACHE_SIZE) this.#cache.delete(this.#cache.keys().next().value!);
+      }
+    } catch (err) {
+      if (!alive()) return;
+      const code = err instanceof ApiError ? err.code : undefined;
+      this.baseline = { phase: 'error', rows: [], error: message(err), errorCode: code };
+    }
   }
 
   // ------------------------------------------------------------ personal
