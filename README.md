@@ -79,6 +79,7 @@ make build         # → bin/plumb (UI embedded)
 |---|---|
 | See how the Endpoints are doing | plumb opens on the **Endpoint health board** (when `plumb.yaml` has a `board:` section): Requests, 5xx and 4xx share, p50/p95/p99 and a sparkline per Endpoint for the selected Environment, Apps and range. Figures over the team's thresholds are red. Click a column header to sort; the sort is in the link. **Bytes scanned** covers both of the board's queries. On production over more than the default range it waits for **Run board**. |
 | Drill into an Endpoint | On the board, click the Endpoint to open its entries in a new tab, or **N failing →** to collect its 5xx Requests and open their logs as a Request Set. **Write a query instead** swaps the board for an empty query. |
+| See how one customer is doing | Click a Tenant or Integrator value (in results or the **Fields** panel), then **Open Tenant profile**, or type its id into <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> and pick **Profile of Tenant …**. A new tab shows its Requests over time, 5xx and 4xx rates, top Endpoints by volume and by errors, the Integrators calling on its behalf (or the Tenants an Integrator acts for) and its recent exceptions by class. Every figure opens its entries in a new tab; **Failing Requests** opens its 5xx Requests as a Request Set. |
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
 | Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. |
@@ -174,6 +175,17 @@ board:
 ```
 
 The Environment, Apps and time range are never written into a query: plumb supplies them from the context.
+
+### Tenant and Integrator profiles
+
+A profile ([D55](docs/DECISIONS.md)) needs no config when there is a board and Canonical Fields named `tenant` and/or `integrator` with a path in the board's source: it reads that source, and opens the board's `failing` Saved Query on failing Requests. Recent exceptions come from every Log Source where both the profiled field and `exception_class` have a path. A profile runs three queries in parallel (figures, trend, exceptions); on production over more than the default range it waits for **Run profile**. Add a `profiles:` section only without a board, or to profile other fields:
+
+```yaml
+profiles:
+  source: usage                    # Log Source with one entry per Request; default: board.source
+  fields: [tenant, integrator]     # Canonical Fields with a profile; default: tenant and integrator
+  failing: request-set-logs        # Saved Query opened on the failing Requests; default: board.failing
+```
 
 ## Development
 

@@ -47,3 +47,5 @@
 **Stuck Job**: A Job whose last attempt started but logged no finish or failure for longer than the team's threshold (`timeline.jobs.stuckAfter`, 15 minutes by default). It may have been killed, timed out silently, or still be running far too long.
 
 **Board**: The Endpoint health overview plumb opens on: per Endpoint, Request volume, error rates and latency over the selected Environment, Apps and time range, with Endpoints over the team's thresholds flagged. Declared once in the team config; each row opens a Trail. _Avoid_: dashboard.
+
+**Profile**: A summary of one Tenant or one Integrator over the selected Environment, Apps and time range: Request volume over time, error rates, top Endpoints, the Integrators calling on the Tenant's behalf (or the Tenants the Integrator acts for) and recent exceptions. It is a Trail step; each figure opens a Drill-down in a new tab. _Avoid_: customer page, dashboard; not an AWS profile (see AWS Session).
