@@ -22,6 +22,9 @@ import {
   trailFromHash,
   hashFor,
   withContext,
+  setCompare,
+  TRAIL_VERSION,
+  type Trail,
 } from './trail';
 
 const cfg: ConfigSummary = {
@@ -244,5 +247,48 @@ describe('review fixes', () => {
     const badRange = { ...good, ctx: { ...good.ctx, range: { kind: 'relative', ms: -1 } } } as unknown as typeof good;
     expect(decodeTrail(encodeTrail(badStep))).toBeNull();
     expect(decodeTrail(encodeTrail(badRange))).toBeNull();
+  });
+});
+
+describe('Compare (D54)', () => {
+  const grouped = () => newTrail(ctx, stepFromSaved(errorsByEndpoint));
+
+  it('round-trips a step compared with a baseline through the link, still v1', () => {
+    for (const compare of [
+      { kind: 'previous' as const },
+      { kind: 'shift' as const, ms: 86400000 },
+      { kind: 'range' as const, start: 1, end: 2 },
+      { kind: 'env' as const, env: 'staging' },
+    ]) {
+      const t = setCompare(grouped(), compare);
+      expect(encodeTrail(t).startsWith(`v${TRAIL_VERSION}.`)).toBe(true);
+      expect(decodeTrail(encodeTrail(t))).toEqual(t);
+    }
+    expect(TRAIL_VERSION).toBe(1);
+  });
+
+  it('opens old links without compare', () => {
+    const t = grouped();
+    expect(current(decodeTrail(encodeTrail(t))!).compare).toBeUndefined();
+  });
+
+  it('rejects a link with a malformed compare', () => {
+    const bad = { ...grouped(), steps: [{ ...grouped().steps[0], compare: { kind: 'shift', ms: -5 } }] } as unknown as Trail;
+    expect(decodeTrail(encodeTrail(bad))).toBeNull();
+  });
+
+  it('changes the current step in place and turns off with undefined', () => {
+    const t = setCompare(grouped(), { kind: 'previous' });
+    expect(t.steps).toHaveLength(1);
+    expect(current(t).compare).toEqual({ kind: 'previous' });
+    expect(current(setCompare(t, undefined)).compare).toBeUndefined();
+    expect('compare' in current(setCompare(t, undefined))).toBe(false);
+  });
+
+  it('does not carry over to the next Drill-down step, so the baseline never runs unasked', () => {
+    const t = setCompare(grouped(), { kind: 'previous' });
+    const next = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    expect(current(next).compare).toBeUndefined();
+    expect(next.steps[0].compare).toEqual({ kind: 'previous' });
   });
 });
