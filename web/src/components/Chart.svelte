@@ -6,6 +6,8 @@
   interface Series {
     label: string;
     values: (number | null)[];
+    /** A Compare Baseline (D54): dashed, in the colour of the series it shadows. */
+    baseline?: boolean;
   }
   interface Props {
     /** X values in epoch seconds. */
@@ -19,7 +21,15 @@
   let { xs, series, bars = false, height = 120, onselect }: Props = $props();
 
   const COLORS = ['#2563eb', '#ea580c', '#7c3aed', '#0891b2', '#16a34a', '#db2777'];
+  const BASELINE_DASH = [5, 4];
   let el: HTMLDivElement;
+
+  /** A Baseline series takes the colour of the current series it shadows. */
+  function colorIndex(i: number): number {
+    if (!series[i].baseline) return i;
+    const current = series.filter((s) => !s.baseline).length;
+    return i - current;
+  }
   let plot: uPlot | null = null;
   let observer: ResizeObserver | null = null;
 
@@ -43,7 +53,9 @@
         {},
         ...series.map((s, i) => ({
           label: s.label,
-          stroke: COLORS[i % COLORS.length],
+          stroke: COLORS[colorIndex(i) % COLORS.length],
+          dash: s.baseline ? BASELINE_DASH : undefined,
+          spanGaps: series.some((x) => x.baseline),
           fill: bars ? COLORS[i % COLORS.length] + 'aa' : undefined,
           width: bars ? 0 : 1.5,
           paths: bars ? uPlot.paths.bars!({ size: [0.9, 40] }) : undefined,

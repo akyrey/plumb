@@ -2,7 +2,7 @@
   import { session } from '../lib/session.svelte';
   import { aggregateColumns, download, nearestIndex, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
   import { groupByColumns, hasStats, isBinColumn } from '../lib/insightsText';
-  import { parseInsightsTime } from '../lib/time';
+  import { parseBin, parseInsightsTime } from '../lib/time';
   import Chart from './Chart.svelte';
   import DataTable from './DataTable.svelte';
   import EntryDetail from './EntryDetail.svelte';
@@ -17,6 +17,10 @@
   import JobsPanel from './JobsPanel.svelte';
   import { layout } from '../lib/layout.svelte';
   import { timelineEligible } from '../lib/trail';
+  import CompareBar from './CompareBar.svelte';
+  import CompareTable from './CompareTable.svelte';
+  import { canCompare, offsetMs } from '../lib/compare';
+  import { compareTable, overlaySeries } from '../lib/compareJoin';
 
   const run = $derived(session.run);
   const step = $derived(session.step!);
@@ -38,6 +42,17 @@
       series: numeric.map((c) => ({ label: c, values: sorted.map((r) => (r.raw[c] === undefined ? null : Number(r.raw[c]))) })),
     };
   });
+
+  // Compare (D54): the Baseline joined with the result, or overlaid on its chart.
+  const comparable = $derived(canCompare(step));
+  const baseline = $derived(session.baseline);
+  const compared = $derived(!!step.compare && comparable && run.phase === 'done' && baseline.phase === 'done');
+  const joined = $derived(compared ? compareTable(step, run.rows, baseline.rows, run.fields) : null);
+  const chart = $derived(
+    series && binCol && compared && run.range
+      ? overlaySeries(series, baseline.rows, binCol, offsetMs(step.compare!, run.range), parseBin(binCol.slice('bin('.length, -1)))
+      : series,
+  );
 
   const canTimeline = $derived(timelineEligible(step, session.cfg));
   // Gated on canTimeline too, so a step that lost its request filter falls back to the table it can switch to.
@@ -99,6 +114,7 @@
       <span class="muted">{formatCount(run.stats.recordsMatched)} matched / {formatCount(run.stats.recordsScanned)} scanned records</span>
     {/if}
     <span class="spacer"></span>
+    {#if comparable}<CompareBar />{/if}
     {#if canTimeline}
       <div class="seg" role="group" aria-label="Show results as">
         <button class:active={step.view !== 'timeline'} aria-pressed={step.view !== 'timeline'} onclick={() => session.setView({ view: 'table' })} data-testid="view-table">Table</button>
@@ -134,7 +150,7 @@
         <span class="muted">Time series</span>
       </div>
       {#if !layout.collapsed('series')}
-        <Chart xs={series.xs} series={series.series} height={layout.size('series') ?? 160} onselect={(s, e) => session.zoomTo(s, e)} />
+        <Chart xs={chart!.xs} series={chart!.series} height={layout.size('series') ?? 160} onselect={(s, e) => session.zoomTo(s, e)} />
       {/if}
     </div>
     {#if !layout.collapsed('series')}
@@ -150,6 +166,8 @@
     {#if run.phase === 'done' || rows.length}
       <JobsPanel rows={run.rows} {step} {limit} windowEnd={Math.min(Date.now(), run.range?.end ?? Date.now())} />
     {/if}
+  {:else if joined}
+    <CompareTable table={joined} baselineLabel={session.baselineLabel} pattern={!!step.pattern} onentries={(r) => session.showEntries(r)} />
   {:else if showPatterns}
     <PatternTable rows={run.rows} field={step.pattern!} onentries={(tpl) => session.showPatternEntries(tpl)} />
   {:else if rows.length}

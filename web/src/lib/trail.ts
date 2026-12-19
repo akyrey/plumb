@@ -7,6 +7,7 @@ import { formatTime, type TimeRange } from './time';
 import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } from './timeline';
 import { AGGREGATING, commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
 import { JOB_FILTERS, NAME_SORT_KEYS, RUN_SORT_KEYS, type JobFilter, type JobSort } from './jobs';
+import { isValidCompare, type Compare } from './compare';
 
 export const TRAIL_VERSION = 1;
 export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
@@ -90,6 +91,8 @@ export interface Step {
   jobSort?: JobSort;
   /** Board: the column rows are sorted by, as "key:asc|desc" (see board.ts). */
   boardSort?: string;
+  /** Compare the result with a Baseline (D54); optional, so older links still open. */
+  compare?: Compare;
 }
 
 export type StepMode = 'query' | 'entries' | 'jobs' | 'board';
@@ -112,9 +115,14 @@ export function current(t: Trail): Step {
   return t.steps[t.cursor];
 }
 
-/** Appends a step after the cursor, discarding any steps ahead of it. */
+/**
+ * Appends a step after the cursor, discarding any steps ahead of it. A new
+ * step starts without Compare: its Baseline is a second billed query, run
+ * only when the user turns it on (D54).
+ */
 export function push(t: Trail, step: Step): Trail {
-  return { ...t, steps: [...t.steps.slice(0, t.cursor + 1), step], cursor: t.cursor + 1 };
+  const { compare: _compare, ...next } = step;
+  return { ...t, steps: [...t.steps.slice(0, t.cursor + 1), next], cursor: t.cursor + 1 };
 }
 
 /** Replaces the current step (editing in place). */
@@ -440,6 +448,16 @@ export function setStepView(t: Trail, patch: ViewSettings): Trail {
   return replaceCurrent(t, patch);
 }
 
+/** Turns Compare on (with a Baseline) or off for the current step; the same query, so no new step. */
+export function setCompare(t: Trail, compare: Compare | undefined): Trail {
+  const steps = t.steps.map((s, i) => {
+    if (i !== t.cursor) return s;
+    const { compare: _old, ...rest } = s;
+    return compare ? { ...rest, compare } : rest;
+  });
+  return { ...t, steps };
+}
+
 /** Sets the time range: the current step's own when it has one, else the shared Context's. */
 export function withRange(t: Trail, range: TimeRange): Trail {
   return current(t).range ? replaceCurrent(t, { range }) : withContext(t, { range });
@@ -517,6 +535,7 @@ function isValidView(x: Step): boolean {
     (x.anchor === undefined || Number.isFinite(x.anchor)) &&
     (x.pattern === undefined || typeof x.pattern === 'string') &&
     (x.boardSort === undefined || isBoardSort(x.boardSort)) &&
+    (x.compare === undefined || isValidCompare(x.compare)) &&
     isValidJobsView(x)
   );
 }
