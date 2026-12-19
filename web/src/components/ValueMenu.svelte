@@ -24,6 +24,9 @@
   const canOpenAround = $derived(!!m && m.at !== undefined && !Number.isNaN(m.at));
   /** A value of a raw entry (not a stats or pattern row): its field can be grouped by Message Pattern. */
   const canGroupByPattern = $derived(!!m && !m.row && canOpenAround && !step?.pattern);
+  /** Opened inside Live Tail: offer local filters, and say which actions restart the stream (D56). */
+  const local = $derived(m?.local && !isBin && (!isSource || knownSource) ? m.local : undefined);
+  const restarts = $derived(m?.local ? ' (restarts Live Tail)' : '');
   const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
 
   function close() {
@@ -61,16 +64,22 @@
       {m.path}{#if canonical}<span class="chip canon" title="Canonical Field: applies across Log Sources">{session.cfg.canonicalFields[canonical]?.label ?? canonical}</span>{/if}
     </div>
     <div class="value mono muted">{short || '(empty)'}</div>
+    {#if local}
+      <div class="section muted">In Live Tail only: the stream keeps running</div>
+      <button role="menuitem" data-testid="menu-tail-show" onclick={() => act(() => local('eq'))}>Show only this value</button>
+      <button role="menuitem" data-testid="menu-tail-hide" onclick={() => act(() => local('neq'))}>Hide this value</button>
+      <div class="section muted">Change the query: restarts Live Tail</div>
+    {/if}
     {#if isBin}
       <button role="menuitem" onclick={() => act(zoomBin)}>Zoom into this time bin</button>
     {:else if isSource}
       {#if knownSource}
-        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'eq'))}>Filter: = this value</button>
-        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'neq'))}>Exclude this value</button>
+        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'eq'))}>Filter: = this value{restarts}</button>
+        <button role="menuitem" onclick={() => act(() => session.narrowSources(m.value, 'neq'))}>Exclude this value{restarts}</button>
       {/if}
     {:else}
-      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'eq', m.source))}>Filter: = this value</button>
-      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'neq', m.source))}>Exclude this value</button>
+      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'eq', m.source))}>Filter: = this value{restarts}</button>
+      <button role="menuitem" onclick={() => act(() => session.filter(m.path, m.value, 'neq', m.source))}>Exclude this value{restarts}</button>
       <button role="menuitem" onclick={() => act(() => session.groupBy(m.path, m.source))}>Group by {canonical ? (session.cfg.canonicalFields[canonical]?.label ?? canonical) : 'this field'}</button>
       {#if canGroupByPattern}
         <button role="menuitem" data-testid="menu-group-by-pattern" onclick={() => act(() => session.groupByPattern(m.path))}>Group by pattern of this field</button>
@@ -110,4 +119,5 @@
   .menu button { text-align: left; border: 0; background: transparent; padding: 5px 8px; }
   .menu button:hover { background: var(--accent-soft); }
   .follow { color: var(--accent); }
+  .section { font-size: 11px; padding: 4px 8px 2px; }
 </style>

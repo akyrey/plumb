@@ -2,6 +2,7 @@
   import { session } from '../lib/session.svelte';
   import type { Row } from '../lib/types';
   import JsonTree from './JsonTree.svelte';
+  import { menuScope } from '../lib/tailMenu';
 
   interface Props {
     value: unknown;
@@ -16,6 +17,7 @@
 
   const AUTO_EXPAND_DEPTH = 2;
   let collapsed = $state<Record<string, boolean>>({});
+  const scoped = menuScope();
 
   const entries = $derived(
     value && typeof value === 'object' ? Object.entries(value as Record<string, unknown>) : [],
@@ -35,7 +37,7 @@
   }
 
   function menu(e: MouseEvent, p: string, v: unknown) {
-    session.menu = { x: e.clientX, y: e.clientY, path: p, value: v === null ? '' : String(v), source, row, at };
+    session.menu = scoped({ x: e.clientX, y: e.clientY, path: p, value: v === null ? '' : String(v), source, row, at });
   }
 
   function isCollapsed(key: string, v: unknown): boolean {
