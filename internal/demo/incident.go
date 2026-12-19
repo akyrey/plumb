@@ -51,7 +51,9 @@ func incidentRequest(rng *rand.Rand, t time.Time) []Event {
 	group := LogGroupName(incidentEnv, app)
 	rt := route{"GET", incidentRoute, "/api/v1/products"}
 	reqID := ulid(rng)
-	tenant := tenants[rng.IntN(len(tenants))]
+	// The incident fails Requests: never the quiet Tenant's, which never fails (D55).
+	failing := incidentTenants()
+	tenant := failing[rng.IntN(len(failing))]
 	client := clients[rng.IntN(len(clients))]
 	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
 	e := &emitter{t: t}
@@ -71,4 +73,15 @@ func flagLine(rng *rand.Rand, t time.Time) Event {
 	e := &emitter{t: t}
 	e.add(LogGroupName(flagEnv, app), 0, appLine(flagEnv, "INFO", fmt.Sprintf("Feature flag checkout_v2 evaluated for tenant %d", tenant), map[string]any{}, map[string]any{"kind": "TASK"}))
 	return e.events[0]
+}
+
+// incidentTenants are the Tenants an incident Request may act for: all but the quiet one.
+func incidentTenants() []int {
+	out := make([]int, 0, len(tenants))
+	for _, t := range tenants {
+		if t != quietTenant {
+			out = append(out, t)
+		}
+	}
+	return out
 }
