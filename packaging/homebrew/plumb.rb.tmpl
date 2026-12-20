@@ -12,7 +12,7 @@ cask "plumb" do
     skip "Auto-generated on release."
   end
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "plumb.app"
   # The app binary is also the plumb CLI (validate, login, serve, ...).
@@ -20,9 +20,8 @@ cask "plumb" do
 
   # The app is ad-hoc signed, not notarized, so macOS would refuse to open
   # a quarantined copy. Remove once releases are notarized.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/plumb.app"]
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/plumb.app"]
   end
 
   zap trash: [
