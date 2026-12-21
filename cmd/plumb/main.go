@@ -1,5 +1,5 @@
 // Command plumb is a local web UI for drilling into CloudWatch Logs
-// Insights. Run `plumb serve --config <team-config-dir>`.
+// Insights. Run `plumb serve` and set up the team config from the UI.
 package main
 
 import (
@@ -89,8 +89,11 @@ Usage:
   plumb validate [--config DIR]
   plumb version
 
---config defaults to $PLUMB_CONFIG, then the current directory. It must
-contain plumb.yaml (see examples/team-config).
+Without --config (or $PLUMB_CONFIG), plumb uses the team config chosen in
+the web UI (Team config… > Source): its own copy of the example config, a
+folder, or a git repository it keeps pulled (read-only). --config pins a
+folder that contains plumb.yaml. validate checks --config, $PLUMB_CONFIG
+or the current directory.
 
 plumb signs in through AWS IAM Identity Center (SSO) and keeps its tokens in
 the OS keychain. It never reads ~/.aws. The SSO settings come from the AWS
@@ -134,7 +137,7 @@ type serveFlags struct {
 func parseServe(args []string) (serveFlags, error) {
 	var f serveFlags
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.StringVar(&f.config, "config", "", "team config directory (default $PLUMB_CONFIG or .)")
+	fs.StringVar(&f.config, "config", "", "team config directory (default $PLUMB_CONFIG, else the source chosen in the UI)")
 	fs.StringVar(&f.region, "region", "", "AWS region of the log groups (default: plumb.yaml region, then sso.region)")
 	fs.StringVar(&f.db, "db", "", "personal SQLite file (default ~/.config/plumb/plumb.db)")
 	fs.IntVar(&f.port, "port", defaultPort, "port to listen on (localhost only)")
@@ -151,7 +154,7 @@ func serve(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv, closeStore, err := newServer(ctx, f, configDir(f.config), desktopHooks{})
+	srv, closeStore, err := newServer(ctx, f, "", desktopHooks{})
 	if err != nil {
 		return err
 	}
@@ -165,15 +168,19 @@ type desktopHooks struct {
 	extraHead string
 }
 
-// newServer loads the team config in dir, opens the personal store and
+// newServer opens the personal store, loads the team config (see
+// openTeamConfig; legacyDir is the desktop app's remembered folder) and
 // builds the API server. shell is empty except in the desktop app. The
 // returned func closes the store.
-func newServer(ctx context.Context, f serveFlags, dir string, shell desktopHooks) (*httpapi.Server, func(), error) {
-	cfg, err := config.Load(dir)
+func newServer(ctx context.Context, f serveFlags, legacyDir string, shell desktopHooks) (*httpapi.Server, func(), error) {
+	if _, ok, err := openPinned(f.config); ok && err != nil {
+		return nil, nil, err
+	}
+	dbPath, err := storePath(f.db)
 	if err != nil {
 		return nil, nil, err
 	}
-	store, err := openStore(ctx, f.db)
+	store, err := personal.Open(ctx, dbPath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -182,13 +189,22 @@ func newServer(ctx context.Context, f serveFlags, dir string, shell desktopHooks
 			slog.Warn("close personal store", "err", err)
 		}
 	}
-	deps, err := backend(ctx, f, cfg, store)
+	sources := newSourceManager(store, dbPath)
+	team, err := openTeamConfig(ctx, sources, f.config, legacyDir, true)
+	if err != nil {
+		closeStore()
+		return nil, nil, err
+	}
+	deps, err := backend(ctx, f, team.cfg, store)
 	if err != nil {
 		closeStore()
 		return nil, nil, err
 	}
 
-	deps.ConfigDir = dir
+	deps.Source = team.prepared
+	deps.SourceError = team.startErr
+	deps.Sources = sources
+	deps.Pinned = team.pinned
 	deps.Store = store
 	deps.UI = web.UI()
 	deps.Token = os.Getenv(devTokenEnvVar)
@@ -231,15 +247,12 @@ func backend(ctx context.Context, f serveFlags, cfg *config.Config, store *perso
 	}, nil
 }
 
-func openStore(ctx context.Context, path string) (*personal.Store, error) {
-	if path == "" {
-		p, err := personal.DefaultPath()
-		if err != nil {
-			return nil, err
-		}
-		path = p
+// storePath is the personal SQLite file: --db, else the default one.
+func storePath(flagValue string) (string, error) {
+	if flagValue != "" {
+		return flagValue, nil
 	}
-	return personal.Open(ctx, path)
+	return personal.DefaultPath()
 }
 
 func listen(ctx context.Context, srv *httpapi.Server, f serveFlags, stdout io.Writer) error {

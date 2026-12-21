@@ -31,23 +31,3 @@ func TestDesktopPrefsCorruptFileIsAnError(t *testing.T) {
 		t.Error("want an error for a corrupt file")
 	}
 }
-
-func TestDesktopConfigDirPrecedence(t *testing.T) {
-	prefs := desktopPrefs{ConfigDir: "/remembered"}
-	for _, tc := range []struct {
-		name, flag, env, want string
-		prefs                 desktopPrefs
-	}{
-		{name: "flag wins", flag: "/flag", env: "/env", prefs: prefs, want: "/flag"},
-		{name: "env next", env: "/env", prefs: prefs, want: "/env"},
-		{name: "then remembered", prefs: prefs, want: "/remembered"},
-		{name: "never the working directory", want: ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(configEnvVar, tc.env)
-			if got := desktopConfigDir(tc.flag, tc.prefs); got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}

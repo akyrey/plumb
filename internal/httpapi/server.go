@@ -19,6 +19,7 @@ import (
 	"github.com/akyrey/plumb/internal/awsx"
 	"github.com/akyrey/plumb/internal/catalog"
 	"github.com/akyrey/plumb/internal/config"
+	"github.com/akyrey/plumb/internal/configsource"
 	"github.com/akyrey/plumb/internal/fields"
 	"github.com/akyrey/plumb/internal/insights"
 	"github.com/akyrey/plumb/internal/livetail"
@@ -43,12 +44,22 @@ type LogsAPI interface {
 
 // Deps are the server's collaborators.
 type Deps struct {
-	ConfigDir string
-	Logs      LogsAPI
-	STS       awsx.IdentityGetter
-	Region    string
-	Store     *personal.Store
-	Tail      livetail.Starter
+	// Source is the team config to start with, ready on disk.
+	Source configsource.Prepared
+	// SourceError says why the source the user chose could not be used at
+	// start, when Source is plumb's own config in its place.
+	SourceError string
+	// Sources switches the team config source from the UI; nil when it
+	// cannot be changed.
+	Sources SourceManager
+	// Pinned is set when --config or $PLUMB_CONFIG chose the source, which
+	// the UI then cannot change.
+	Pinned bool
+	Logs   LogsAPI
+	STS    awsx.IdentityGetter
+	Region string
+	Store  *personal.Store
+	Tail   livetail.Starter
 	// Auth handles AWS SSO sign-in; nil when there is nothing to sign in to.
 	Auth Auth
 	// Connection lets the UI change the AWS settings; nil in demo mode.
@@ -70,8 +81,16 @@ type Deps struct {
 	Version string
 }
 
+// SourceManager makes team config sources available and remembers the
+// one in use (configsource.Manager).
+type SourceManager interface {
+	Prepare(ctx context.Context, src configsource.Source, pull bool) (configsource.Prepared, error)
+	Remember(ctx context.Context, src configsource.Source) error
+}
+
 // state is everything derived from one loaded team config.
 type state struct {
+	src        configsource.Prepared
 	cfg        *config.Config
 	compiler   *query.Compiler
 	classifier *fields.Classifier
@@ -85,13 +104,22 @@ type Server struct {
 
 	// sessionsMu serialises changes to the saved AWS sessions.
 	sessionsMu sync.Mutex
-	// configMu serialises edits of plumb.yaml made from the UI.
+	// configMu serialises writes to the team config made from the UI, and
+	// keeps a source switch from landing between a write's read-only check
+	// and the write. Taken before loadMu.
 	configMu sync.Mutex
+	// loadMu serialises reloading the team config and switching its
+	// source, so a reload never brings back the source switched from.
+	loadMu sync.Mutex
+	// sourceMu serialises source switches and pulls, which can be slow.
+	sourceMu sync.Mutex
 
 	mu        sync.RWMutex
 	st        *state
 	cat       *catalog.Catalog
 	catLoaded time.Time
+	// sourceErr is Deps.SourceError until another source is picked.
+	sourceErr string
 }
 
 // New loads the team config and returns a Server.
@@ -106,8 +134,8 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.Token = tok
 	}
-	s := &Server{deps: deps}
-	if _, err := s.reload(); err != nil {
+	s := &Server{deps: deps, sourceErr: deps.SourceError}
+	if _, err := s.load(deps.Source); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -126,12 +154,38 @@ func newToken() (string, error) {
 
 // reload re-reads the team config. On error the previous state is kept.
 func (s *Server) reload() (*state, error) {
-	cfg, err := config.Load(s.deps.ConfigDir)
+	return s.load(s.state().src)
+}
+
+// load reads the team config of src and makes it the one in use. On error
+// the previous state is kept.
+func (s *Server) load(src configsource.Prepared) (*state, error) {
+	s.loadMu.Lock()
+	defer s.loadMu.Unlock()
+	if cur := s.state(); cur != nil && cur.src.Source != src.Source {
+		// A reload that started before a switch must not undo it.
+		return cur, nil
+	}
+	return s.loadLocked(src)
+}
+
+// switchTo makes src the team config source in use, if its config is valid.
+func (s *Server) switchTo(src configsource.Prepared) (*state, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	s.loadMu.Lock()
+	defer s.loadMu.Unlock()
+	return s.loadLocked(src)
+}
+
+func (s *Server) loadLocked(src configsource.Prepared) (*state, error) {
+	cfg, err := config.Load(src.Dir)
 	if err != nil {
 		return nil, err
 	}
 	cl := fields.NewClassifier(cfg)
 	st := &state{
+		src:        src,
 		cfg:        cfg,
 		compiler:   query.NewCompiler(cfg),
 		classifier: cl,
@@ -158,6 +212,12 @@ func (s *Server) state() *state {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.st
+}
+
+func (s *Server) sourceError() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.sourceErr
 }
 
 // catalog returns the cached Catalog, refreshing it when stale or forced.
@@ -196,6 +256,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/config/settings", s.handlePutConfigSettings)
 	api.HandleFunc("GET /api/config/file", s.handleGetConfigFile)
 	api.HandleFunc("PUT /api/config/file", s.handlePutConfigFile)
+	api.HandleFunc("GET /api/config/source", s.handleGetConfigSource)
+	api.HandleFunc("PUT /api/config/source", s.handlePutConfigSource)
+	api.HandleFunc("POST /api/config/source/pull", s.handlePullConfigSource)
 	api.HandleFunc("POST /api/compile", s.handleCompile)
 	api.HandleFunc("POST /api/runs", s.handleStartRun)
 	api.HandleFunc("GET /api/runs/{id}", s.handlePollRun)

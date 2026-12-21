@@ -21,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 
+	"github.com/akyrey/plumb/internal/configsource"
 	"github.com/akyrey/plumb/internal/insights"
 	"github.com/akyrey/plumb/internal/livetail"
 	"github.com/akyrey/plumb/internal/personal"
@@ -89,6 +90,7 @@ type harness struct {
 	tail   *fakeTail
 	cfgDir string
 	auth   *fakeAuth
+	store  *personal.Store
 }
 
 func copyExampleConfig(t *testing.T) string {
@@ -123,6 +125,16 @@ func newHarness(t *testing.T, stsErr error) *harness {
 
 func newHarnessWith(t *testing.T, stsErr error, conn Connection) *harness {
 	t.Helper()
+	return newHarnessDeps(t, func(d *Deps) {
+		d.STS = fakeSTS{err: stsErr}
+		d.Connection = conn
+	})
+}
+
+// newHarnessDeps builds a harness on a copy of the example config; change
+// adjusts the dependencies before the server is made.
+func newHarnessDeps(t *testing.T, change func(*Deps)) *harness {
+	t.Helper()
 	store, err := personal.Open(context.Background(), filepath.Join(t.TempDir(), "p.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -132,16 +144,21 @@ func newHarnessWith(t *testing.T, stsErr error, conn Connection) *harness {
 	tail := &fakeTail{}
 	dir := copyExampleConfig(t)
 	auth := &fakeAuth{}
-	srv, err := New(Deps{
-		ConfigDir: dir, Logs: logs, STS: fakeSTS{err: stsErr}, Region: "eu-west-1",
-		Store: store, Tail: tail, Token: testToken, Auth: auth, Connection: conn,
+	deps := Deps{
+		Source: configsource.Prepared{Source: configsource.Folder(dir), Dir: dir},
+		Logs:   logs, STS: fakeSTS{}, Region: "eu-west-1",
+		Store: store, Tail: tail, Token: testToken, Auth: auth,
 		UI:  fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body>app</body></html>")}, "app.js": {Data: []byte("js")}},
 		Now: func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) },
-	})
+	}
+	if change != nil {
+		change(&deps)
+	}
+	srv, err := New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{t: t, srv: srv, h: srv.Handler(), logs: logs, tail: tail, cfgDir: dir, auth: auth}
+	return &harness{t: t, srv: srv, h: srv.Handler(), logs: logs, tail: tail, cfgDir: deps.Source.Dir, auth: auth, store: store}
 }
 
 func (h *harness) do(method, path string, body any) (*httptest.ResponseRecorder, envelopeIn) {

@@ -27,6 +27,7 @@ type bootstrap struct {
 	AWSSession    *sessionRef      `json:"awsSession,omitempty"`
 	Config        configSummary    `json:"config"`
 	ConfigError   string           `json:"configError,omitempty"`
+	ConfigSource  sourceView       `json:"configSource"`
 	Catalog       *catalog.Catalog `json:"catalog,omitempty"`
 	CatalogError  *errorBody       `json:"catalogError,omitempty"`
 	Favourites    []string         `json:"favourites"`
@@ -51,6 +52,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		out.ConfigError = err.Error()
 	}
 	out.Config = summarize(s.state().cfg)
+	out.ConfigSource = s.sourceView()
 	out.Version = s.deps.Version
 	out.CanSignIn = s.deps.Auth != nil
 	out.CanConfigure = s.canConfigure()
@@ -106,6 +108,13 @@ type saveQueryRequest struct {
 func (s *Server) handleSaveQuery(w http.ResponseWriter, r *http.Request) {
 	var req saveQueryRequest
 	if !decode(w, r, &req) {
+		return
+	}
+	// Like the plumb.yaml editors: one write at a time, and the source
+	// can't switch to a read-only one between the check and the write.
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if !s.requireWritable(w) {
 		return
 	}
 	if !queryIDRE.MatchString(req.ID) {

@@ -11,6 +11,7 @@ import (
 // values and a text editor for the rest. Both check the result like
 // `plumb validate` before writing, and refuse to overwrite a file that
 // changed since it was read. plumb never commits: that is left to the user.
+// A team config from a git repository is read-only (requireWritable).
 
 // maxConfigBytes bounds the plumb.yaml the editor may save.
 const maxConfigBytes = 512 << 10
@@ -68,6 +69,9 @@ func (s *Server) handlePutConfigSettings(w http.ResponseWriter, r *http.Request)
 	}
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	if !s.requireWritable(w) {
+		return
+	}
 	dir := s.configDir()
 	data, err := config.ReadMain(dir)
 	if err != nil {
@@ -109,6 +113,9 @@ func (s *Server) handlePutConfigFile(w http.ResponseWriter, r *http.Request) {
 	}
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	if !s.requireWritable(w) {
+		return
+	}
 	dir := s.configDir()
 	if _, saved := s.saveMain(w, dir, in.Version, []byte(in.Text)); !saved {
 		return
