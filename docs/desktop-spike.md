@@ -55,6 +55,9 @@ Gotchas found:
   `ExtraHead`.
 - The macOS webview drops `window.open` and `target=_blank`, hence
   `/api/open-external` for the AWS SSO approval page.
+- It also drops `<a download>` clicks (Wails does not handle WKWebView
+  downloads), hence `httpapi.Deps.SaveFile` and `POST /api/save-file`: the
+  CSV/JSON exports go through a native Save dialog and are written 0600.
 - Build needs `MACOSX_DEPLOYMENT_TARGET`/`-mmacosx-version-min` (13.0) or the
   linker warns.
 

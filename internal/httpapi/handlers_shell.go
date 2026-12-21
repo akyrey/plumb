@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // desktopMeta tells the UI it runs inside the desktop app's webview, which
@@ -34,6 +36,47 @@ func (s *Server) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, map[string]bool{"opened": true})
+}
+
+// maxSaveFileBytes bounds an export sent to handleSaveFile: far above
+// maxBodyBytes, since a full result table can run to many megabytes.
+const maxSaveFileBytes = 256 << 20
+
+// handleSaveFile saves an export (CSV, JSON) through the desktop app's Save
+// dialog. Only the desktop app sets Deps.SaveFile: its webview drops
+// <a download> clicks, so the browser's way of downloading does nothing.
+func (s *Server) handleSaveFile(w http.ResponseWriter, r *http.Request) {
+	if s.deps.SaveFile == nil {
+		fail(w, http.StatusNotFound, CodeNotFound, "saving files is only available in the desktop app")
+		return
+	}
+	var body struct {
+		Name    string `json:"name"`
+		Content string `json:"content"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSaveFileBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		fail(w, http.StatusBadRequest, CodeBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if !isPlainFileName(body.Name) {
+		fail(w, http.StatusBadRequest, CodeBadRequest, "the file name must not contain a folder")
+		return
+	}
+	saved, err := s.deps.SaveFile(body.Name, []byte(body.Content))
+	if err != nil {
+		slog.Error("save file", "name", body.Name, "err", err)
+		fail(w, http.StatusInternalServerError, CodeUpstream, "could not save the file: "+err.Error())
+		return
+	}
+	ok(w, map[string]bool{"saved": saved})
+}
+
+// isPlainFileName accepts a suggested file name only, never a path: the
+// user picks the folder in the Save dialog.
+func isPlainFileName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
 }
 
 // isExternalURL accepts absolute https URLs with a host, so the endpoint

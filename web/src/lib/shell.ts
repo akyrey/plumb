@@ -1,4 +1,5 @@
 import { post } from './api';
+import { download } from './results';
 
 /** isDesktop reports whether plumb runs in its desktop app (the server marks index.html). */
 export function isDesktop(): boolean {
@@ -32,4 +33,28 @@ export async function openExternalWith(url: string, deps: OpenDeps): Promise<voi
 
 export function openExternal(url: string): Promise<void> {
   return openExternalWith(url, { desktop: isDesktop(), open: window.open.bind(window), post });
+}
+
+interface SaveDeps {
+  desktop: boolean;
+  download: (name: string, content: string, type: string) => void;
+  post: (path: string, body: unknown) => Promise<unknown>;
+}
+
+/**
+ * saveFileWith saves an export: a browser download, or the native Save
+ * dialog in the desktop app, whose webview drops <a download> clicks.
+ * It reports false when the user cancels the dialog.
+ */
+export async function saveFileWith(name: string, content: string, type: string, deps: SaveDeps): Promise<boolean> {
+  if (!deps.desktop) {
+    deps.download(name, content, type);
+    return true;
+  }
+  const res = (await deps.post('/api/save-file', { name, content })) as { saved: boolean };
+  return res.saved;
+}
+
+export function saveFile(name: string, content: string, type: string): Promise<boolean> {
+  return saveFileWith(name, content, type, { desktop: isDesktop(), download, post });
 }
