@@ -86,7 +86,7 @@ export interface BoardConfig {
   endpointColumns: string[];
 }
 
-/** Mirrors httpapi.profilesSummary: Tenant / Integrator profiles (D55), defaults applied. */
+/** Mirrors httpapi.profilesSummary: profiles (D55), defaults applied. */
 export interface ProfilesConfig {
   /** Log Source with one entry per Request. */
   source: string;

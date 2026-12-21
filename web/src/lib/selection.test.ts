@@ -3,19 +3,19 @@ import { isChecked, selectionSummary, toggled, type PickerItem } from './selecti
 
 const items: PickerItem[] = [
   { name: 'access', label: 'Access' },
-  { name: 'usage', label: 'Usage' },
+  { name: 'gateway', label: 'Gateway' },
   { name: 'application', label: 'Application' },
 ];
 const all = items.map((i) => i.name);
 
 describe('toggled', () => {
   it('turns one off from "all"', () => {
-    expect(toggled(all, [], 'usage')).toEqual(['access', 'application']);
+    expect(toggled(all, [], 'gateway')).toEqual(['access', 'application']);
   });
 
   it('turns one back on, collapsing to "all" when every item is on', () => {
-    expect(toggled(all, ['access'], 'usage')).toEqual(['access', 'usage']);
-    expect(toggled(all, ['access', 'application'], 'usage')).toEqual([]);
+    expect(toggled(all, ['access'], 'gateway')).toEqual(['access', 'gateway']);
+    expect(toggled(all, ['access', 'application'], 'gateway')).toEqual([]);
   });
 
   it('keeps at least one item', () => {
@@ -25,18 +25,18 @@ describe('toggled', () => {
 
 describe('isChecked', () => {
   it('treats an empty selection as all', () => {
-    expect(isChecked([], 'usage')).toBe(true);
-    expect(isChecked(['access'], 'usage')).toBe(false);
+    expect(isChecked([], 'gateway')).toBe(true);
+    expect(isChecked(['access'], 'gateway')).toBe(false);
   });
 });
 
 describe('selectionSummary', () => {
   it('names all, one or two, then counts', () => {
     expect(selectionSummary(items, [], 'sources')).toBe('All sources (3)');
-    expect(selectionSummary(items, ['usage'], 'sources')).toBe('Usage');
-    expect(selectionSummary(items, ['usage', 'access'], 'sources')).toBe('Access, Usage');
+    expect(selectionSummary(items, ['gateway'], 'sources')).toBe('Gateway');
+    expect(selectionSummary(items, ['gateway', 'access'], 'sources')).toBe('Access, Gateway');
     const more = [...items, { name: 'jobs', label: 'Jobs' }];
-    expect(selectionSummary(more, ['usage', 'access', 'jobs'], 'sources')).toBe('3 of 4 sources');
+    expect(selectionSummary(more, ['gateway', 'access', 'jobs'], 'sources')).toBe('3 of 4 sources');
   });
 
   it('falls back to the name for unknown items', () => {

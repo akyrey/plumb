@@ -5,36 +5,36 @@ import (
 	"testing"
 )
 
-// boardMain has what a board needs: a Usage source with endpoint (composite)
+// boardMain has what a board needs: a Gateway source with endpoint (composite)
 // and status Canonical Fields.
 const boardMain = `logGroupPattern: "/{env}/services/{app}"
 logSources:
-  - name: usage
+  - name: gateway
     match:
-      equals: { type: api_usage }
+      equals: { type: api_gateway }
   - name: application
     match:
-      present: [level_name]
+      present: [level]
 canonicalFields:
   request_id:
     paths:
-      usage: requestId
+      gateway: requestId
   http_method:
     paths:
-      usage: method
+      gateway: method
   route:
     paths:
-      usage: route
+      gateway: route
   endpoint:
     composite: [http_method, route]
   status:
     type: int
     paths:
-      usage: status
+      gateway: status
 `
 
 const goodBoard = `board:
-  source: usage
+  source: gateway
   latency: { path: Latency, unit: ms }
   trend: true
   failing: logs
@@ -60,7 +60,7 @@ func TestLoadBoard(t *testing.T) {
 	if b.Name != DefaultBoardName {
 		t.Errorf("name = %q, want default %q", b.Name, DefaultBoardName)
 	}
-	if b.Source != "usage" || b.Latency.Path != "Latency" || b.Latency.Unit != UnitMs || !b.Trend || b.Failing != "logs" {
+	if b.Source != "gateway" || b.Latency.Path != "Latency" || b.Latency.Unit != UnitMs || !b.Trend || b.Failing != "logs" {
 		t.Errorf("board = %+v", b)
 	}
 	if b.MinRequests != 20 || b.Thresholds.ServerErrorPercent != 1 || b.Thresholds.ClientErrorPercent != 10 ||
@@ -80,7 +80,7 @@ func TestBoardIsOptional(t *testing.T) {
 }
 
 func TestBoardDefaultsLatencyUnitToMs(t *testing.T) {
-	main := boardMain + "board:\n  source: usage\n  latency: { path: Latency }\n"
+	main := boardMain + "board:\n  source: gateway\n  latency: { path: Latency }\n"
 	cfg, err := Load(writeConfig(t, main, nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -108,8 +108,8 @@ func TestBoardValidation(t *testing.T) {
 		board string
 		want  string
 	}{
-		{"unknown source", boardMain, strings.Replace(goodBoard, "source: usage", "source: nope", 1), `board.source: unknown Log Source "nope"`},
-		{"missing source", boardMain, without(goodBoard, "  source: usage\n"), "board.source: required"},
+		{"unknown source", boardMain, strings.Replace(goodBoard, "source: gateway", "source: nope", 1), `board.source: unknown Log Source "nope"`},
+		{"missing source", boardMain, without(goodBoard, "  source: gateway\n"), "board.source: required"},
 		{"missing latency path", boardMain, strings.Replace(goodBoard, "path: Latency, ", "", 1), "board.latency.path: required"},
 		{"bad latency unit", boardMain, strings.Replace(goodBoard, "unit: ms", "unit: h", 1), `board.latency.unit "h" must be s or ms`},
 		{"unknown failing query", boardMain, strings.Replace(goodBoard, "failing: logs", "failing: nope", 1), `board.failing: unknown Saved Query "nope"`},
@@ -117,9 +117,9 @@ func TestBoardValidation(t *testing.T) {
 		{"negative latency", boardMain, strings.Replace(goodBoard, "p95Ms: 800", "p95Ms: -1", 1), "board.thresholds.p95Ms: must not be negative, got -1"},
 		{"negative minRequests", boardMain, strings.Replace(goodBoard, "minRequests: 20", "minRequests: -2", 1), "board.minRequests: must not be negative, got -2"},
 		{"no endpoint field", without(boardMain, "  endpoint:\n    composite: [http_method, route]\n"), goodBoard, `board: needs a Canonical Field named "endpoint"`},
-		{"endpoint not in source", strings.Replace(boardMain, "      usage: route\n", "      application: route\n", 1), goodBoard, `board: Canonical Field "route" (part of endpoint) has no path in Log Source "usage"`},
-		{"no status field", without(boardMain, "  status:\n    type: int\n    paths:\n      usage: status\n"), goodBoard, `board: needs a Canonical Field named "status"`},
-		{"status not in source", strings.Replace(boardMain, "      usage: status\n", "      application: status\n", 1), goodBoard, `board: Canonical Field "status" has no path in Log Source "usage"`},
+		{"endpoint not in source", strings.Replace(boardMain, "      gateway: route\n", "      application: route\n", 1), goodBoard, `board: Canonical Field "route" (part of endpoint) has no path in Log Source "gateway"`},
+		{"no status field", without(boardMain, "  status:\n    type: int\n    paths:\n      gateway: status\n"), goodBoard, `board: needs a Canonical Field named "status"`},
+		{"status not in source", strings.Replace(boardMain, "      gateway: status\n", "      application: status\n", 1), goodBoard, `board: Canonical Field "status" has no path in Log Source "gateway"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

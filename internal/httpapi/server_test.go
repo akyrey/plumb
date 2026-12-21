@@ -78,7 +78,7 @@ type fakeTail struct {
 
 func (f *fakeTail) Tail(_ context.Context, arns []string, pattern string, deliver func(livetail.Batch)) error {
 	f.gotPattern, f.gotARNs = pattern, arns
-	deliver(livetail.Batch{Events: []livetail.Event{{Timestamp: 1, Message: `{"type":"api_usage"}`}}})
+	deliver(livetail.Batch{Events: []livetail.Event{{Timestamp: 1, Message: `{"logger":"app.http","message":"tailed"}`}}})
 	return nil
 }
 
@@ -288,7 +288,7 @@ func TestBootstrapKeepsLastGoodConfig(t *testing.T) {
 
 func TestRunGuardrailAndStart(t *testing.T) {
 	h := newHarness(t, nil)
-	in := map[string]any{"text": "filter status >= 500", "sources": []string{"usage"}}
+	in := map[string]any{"text": "filter status >= 500", "sources": []string{"gateway"}}
 
 	rec, env := h.do("POST", "/api/runs", scopeBody("production", 8*24*hour, map[string]any{"input": in}))
 	if rec.Code != http.StatusConflict || env.Error.Code != CodeConfirm {
@@ -304,7 +304,7 @@ func TestRunGuardrailAndStart(t *testing.T) {
 	}
 	var run runResponse
 	json.Unmarshal(env.Data, &run)
-	if run.QueryID != "q-1" || !strings.HasPrefix(run.Query, `filter (type = "api_usage")`) {
+	if run.QueryID != "q-1" || !strings.HasPrefix(run.Query, `filter (ispresent(resourcePath) and ispresent(responseLatency))`) {
 		t.Errorf("run = %+v", run)
 	}
 
@@ -348,9 +348,9 @@ func TestRunValidation(t *testing.T) {
 
 func TestPollAndStop(t *testing.T) {
 	h := newHarness(t, nil)
-	h.logs.rows = [][]types.ResultField{{{Field: aws.String("@message"), Value: aws.String(`{"type":"api_usage"}`)}}}
+	h.logs.rows = [][]types.ResultField{{{Field: aws.String("@message"), Value: aws.String(`{"resourcePath":"/v1/x","responseLatency":5}`)}}}
 	rec, env := h.do("GET", "/api/runs/q-1", nil)
-	if rec.Code != 200 || !strings.Contains(string(env.Data), `"@source":"usage"`) {
+	if rec.Code != 200 || !strings.Contains(string(env.Data), `"@source":"gateway"`) {
 		t.Errorf("poll = %d %s", rec.Code, env.Data)
 	}
 	if rec, _ := h.do("DELETE", "/api/runs/q-1", nil); rec.Code != 200 {
@@ -364,7 +364,7 @@ func TestRequestSet(t *testing.T) {
 		h.logs.rows = append(h.logs.rows, []types.ResultField{{Field: aws.String("plumb_request_id"), Value: aws.String(id)}})
 	}
 	body := scopeBody("production", hour, map[string]any{"input": map[string]any{
-		"text": "filter status >= 500 | stats count(*) by route", "sources": []string{"usage"},
+		"text": "filter status >= 500 | stats count(*) by route", "sources": []string{"gateway"},
 		"filters": []map[string]any{{"field": "route", "raw": true, "op": "eq", "values": []string{"api.x"}}},
 	}})
 	rec, env := h.do("POST", "/api/request-sets", body)
@@ -391,7 +391,7 @@ func TestBuildRequestSetCap(t *testing.T) {
 
 func TestSaveQuery(t *testing.T) {
 	h := newHarness(t, nil)
-	q := map[string]any{"name": "My errors", "sources": []string{"usage"}, "query": "filter status >= 500\n| stats count(*) by route"}
+	q := map[string]any{"name": "My errors", "sources": []string{"gateway"}, "query": "filter status >= 500\n| stats count(*) by route"}
 	rec, _ := h.do("POST", "/api/saved-queries", map[string]any{"id": "my-errors", "query": q})
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -421,7 +421,7 @@ func TestSaveQuery(t *testing.T) {
 
 func TestCompileEndpoint(t *testing.T) {
 	h := newHarness(t, nil)
-	rec, env := h.do("POST", "/api/compile", map[string]any{"input": map[string]any{"text": "stats count(*) by route", "sources": []string{"usage"}}, "mode": "entries"})
+	rec, env := h.do("POST", "/api/compile", map[string]any{"input": map[string]any{"text": "stats count(*) by route", "sources": []string{"gateway"}}, "mode": "entries"})
 	if rec.Code != 200 || !strings.Contains(string(env.Data), "sort @timestamp desc") {
 		t.Errorf("%d %s", rec.Code, env.Data)
 	}
@@ -445,7 +445,7 @@ func TestRunJobsMode(t *testing.T) {
 
 func TestTail(t *testing.T) {
 	h := newHarness(t, nil)
-	spec := `{"environment":"production","apps":["orders-api"],"sources":["usage"],"filters":[{"field":"tenant","op":"eq","values":["35"]}],"text":"filter status >= 500"}`
+	spec := `{"environment":"production","apps":["orders-api"],"sources":["application"],"filters":[{"field":"account","op":"eq","values":["35"]}],"text":"filter status >= 500"}`
 	srv := httptest.NewServer(h.h)
 	defer srv.Close()
 	url := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1) + "/api/tail?token=" + testToken + "&spec=" + urlEscape(spec)
@@ -456,17 +456,17 @@ func TestTail(t *testing.T) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	s := string(body)
-	for _, want := range []string{"event: meta", "conditions written in the query text", "event: batch", `"source":"usage"`} {
+	for _, want := range []string{"event: meta", "conditions written in the query text", "event: batch", `"source":"application"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in %s", want, s)
 		}
 	}
-	if !strings.Contains(h.tail.gotPattern, "$.TenantId = 35") || !strings.HasPrefix(h.tail.gotARNs[0], "arn:aws:logs") {
+	if !strings.Contains(h.tail.gotPattern, "$.account_id = 35") || !strings.HasPrefix(h.tail.gotARNs[0], "arn:aws:logs") {
 		t.Errorf("pattern=%s arns=%v", h.tail.gotPattern, h.tail.gotARNs)
 	}
 
-	rec, env := h.do("POST", "/api/tail/preview", map[string]any{"sources": []string{"usage"}})
-	if rec.Code != 200 || !strings.Contains(string(env.Data), "api_usage") {
+	rec, env := h.do("POST", "/api/tail/preview", map[string]any{"sources": []string{"application"}})
+	if rec.Code != 200 || !strings.Contains(string(env.Data), "app.*") {
 		t.Errorf("preview = %d %s", rec.Code, env.Data)
 	}
 }
@@ -571,7 +571,7 @@ func TestReloadInvalidatesCatalogOnPatternChange(t *testing.T) {
 // step it compares, and is not a new History entry.
 func TestBaselineRunKeepsGuardrailsAndSkipsHistory(t *testing.T) {
 	h := newHarness(t, nil)
-	in := map[string]any{"text": "stats count(*) by route", "sources": []string{"usage"}}
+	in := map[string]any{"text": "stats count(*) by route", "sources": []string{"gateway"}}
 
 	rec, env := h.do("POST", "/api/runs", scopeBody("production", 8*24*hour, map[string]any{"input": in, "baseline": true}))
 	if rec.Code != http.StatusConflict || env.Error.Code != CodeConfirm {

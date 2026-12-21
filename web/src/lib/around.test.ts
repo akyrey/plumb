@@ -5,7 +5,7 @@ import type { ConfigSummary, Filter } from './types';
 
 const cfg = {
   sources: [],
-  canonicalFields: { request_id: { type: 'string', paths: { usage: 'requestId' } } },
+  canonicalFields: { request_id: { type: 'string', paths: { gateway: 'requestId' } } },
   requestIdField: 'request_id',
 } as unknown as ConfigSummary;
 
@@ -14,7 +14,7 @@ const at = Date.parse('2026-12-16T08:15:30Z');
 const byRequest: Filter = { field: 'request_id', op: 'eq', values: ['01ABC'] };
 
 describe('openAround', () => {
-  const filtered = addFilter(newTrail(ctx, { ...adHocStep(), sources: ['usage'] }), cfg, byRequest);
+  const filtered = addFilter(newTrail(ctx, { ...adHocStep(), sources: ['gateway'] }), cfg, byRequest);
   const t = openAround(filtered, at);
   const s = current(t);
 

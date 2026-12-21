@@ -1,0 +1,7 @@
+name: API key traffic
+description: Requests, errors (4xx and 5xx) and server errors (5xx) per API key.
+tags: [clients]
+sources: [gateway]
+query: |
+  stats count(*) as requests, sum(status >= 400) as errors, sum(status >= 500) as server_errors by apiKeyId
+  | sort requests desc

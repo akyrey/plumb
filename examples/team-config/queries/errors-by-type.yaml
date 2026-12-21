@@ -1,0 +1,13 @@
+name: Errors by type
+description: Application errors grouped by error type.
+tags: [errors]
+sources: [application]
+query: |
+  filter ispresent(error.type)
+  | stats count(*) as count by error.type
+  | sort count desc
+followUps:
+  - on: error.type
+    label: Requests that raised this
+    query: request-set-logs
+    requestSet: true

@@ -3,14 +3,14 @@ import type { CanonicalField, Param } from './types';
 import { fieldForName, guessParam, kindOf, kindOptions, placeholderNames, reconcileParams, upsertParam, valuesFor, withKind } from './params';
 
 const fields: Record<string, CanonicalField> = {
-  tenant: { label: 'Tenant', type: 'string', paths: { usage: 'tenantId' } },
+  account: { label: 'Account', type: 'string', paths: { gateway: 'account_id' } },
   request: { label: 'Request', type: 'string', paths: { access: 'requestId' } },
   status: { type: 'int', paths: { access: 'status' } },
 };
 
 describe('placeholderNames', () => {
   it('returns distinct names in order of first appearance', () => {
-    expect(placeholderNames('filter {{ tenant }} and x = {{b}} | filter {{tenant}}')).toEqual(['tenant', 'b']);
+    expect(placeholderNames('filter {{ account }} and x = {{b}} | filter {{account}}')).toEqual(['account', 'b']);
   });
 
   it('ignores text that is not a valid placeholder', () => {
@@ -20,10 +20,10 @@ describe('placeholderNames', () => {
 
 describe('fieldForName', () => {
   it.each([
-    ['tenant', 'tenant'],
-    ['Tenant', 'tenant'],
-    ['tenantId', 'tenant'],
-    ['tenant_id', 'tenant'],
+    ['account', 'account'],
+    ['Account', 'account'],
+    ['account_id', 'account'],
+    ['account_id', 'account'],
     ['request_id', 'request'],
   ])('matches %s to the %s Canonical Field', (name, field) => {
     expect(fieldForName(name, fields)).toBe(field);
@@ -36,7 +36,7 @@ describe('fieldForName', () => {
 
 describe('guessParam', () => {
   it('guesses a Canonical Field from the name', () => {
-    expect(guessParam('tenantId', fields)).toEqual({ name: 'tenantId', field: 'tenant' });
+    expect(guessParam('account_id', fields)).toEqual({ name: 'account_id', field: 'account' });
   });
 
   it('guesses a number from names like min_x and x_ms', () => {
@@ -52,10 +52,10 @@ describe('guessParam', () => {
 describe('reconcileParams', () => {
   it('keeps declared params, guesses new ones and drops unused ones', () => {
     const declared: Param[] = [
-      { name: 'tenant', label: 'Tenant ID', field: 'tenant', required: true },
+      { name: 'account', label: 'Account ID', field: 'account', required: true },
       { name: 'gone', type: 'string' },
     ];
-    expect(reconcileParams('filter {{tenant}} and route = {{route}}', declared, fields)).toEqual([
+    expect(reconcileParams('filter {{account}} and route = {{route}}', declared, fields)).toEqual([
       declared[0],
       { name: 'route', type: 'string' },
     ]);
@@ -68,14 +68,14 @@ describe('reconcileParams', () => {
 
 describe('kinds', () => {
   it('reports a field param as field:<name> and a plain one by type', () => {
-    expect(kindOf({ name: 'a', field: 'tenant' })).toBe('field:tenant');
+    expect(kindOf({ name: 'a', field: 'account' })).toBe('field:account');
     expect(kindOf({ name: 'a', type: 'int' })).toBe('int');
     expect(kindOf({ name: 'a' })).toBe('string');
   });
 
   it('offers plain types and every Canonical Field', () => {
     const kinds = kindOptions({ name: 'a' }, fields).map((o) => o.kind);
-    expect(kinds).toEqual(['string', 'int', 'field:tenant', 'field:request', 'field:status']);
+    expect(kinds).toEqual(['string', 'int', 'field:account', 'field:request', 'field:status']);
   });
 
   it('offers enum only to a param that already has values', () => {
@@ -84,7 +84,7 @@ describe('kinds', () => {
   });
 
   it('switches a field param to a number, keeping label and default', () => {
-    const p: Param = { name: 'a', label: 'A', field: 'tenant', default: '5' };
+    const p: Param = { name: 'a', label: 'A', field: 'account', default: '5' };
     expect(withKind(p, 'int')).toEqual({ name: 'a', label: 'A', type: 'int', default: '5' });
   });
 

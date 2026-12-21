@@ -9,49 +9,49 @@ import (
 	"github.com/akyrey/plumb/internal/fields"
 )
 
-func tenantInput() Input {
+func accountInput() Input {
 	return Input{
 		Text:    "filter ignored",
-		Profile: "tenant",
-		Filters: []fields.Filter{{Field: "tenant", Op: fields.OpEq, Values: []string{"35"}}},
+		Profile: "account",
+		Filters: []fields.Filter{{Field: "account", Op: fields.OpEq, Values: []string{"35"}}},
 	}
 }
 
 func TestProfileQueryGroupsByEndpointAndCounterpart(t *testing.T) {
 	c, _ := newCompiler(t)
-	got, err := c.Profile(tenantInput())
+	got, err := c.Profile(accountInput())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter (type = "api_usage")
-| filter (TenantId = 35 or TenantId = "35")
-| fields method as http_method, status as plumb_status, ClientId as integrator
-| stats count(*) as requests, sum(plumb_status >= 400) as errors, sum(plumb_status >= 500) as server_errors by http_method, route, integrator
+	want := `filter (ispresent(resourcePath) and ispresent(responseLatency))
+| filter (accountId = 35 or accountId = "35")
+| fields httpMethod as http_method, resourcePath as route, status as plumb_status, apiKeyId as api_key
+| stats count(*) as requests, sum(plumb_status >= 400) as errors, sum(plumb_status >= 500) as server_errors by http_method, route, api_key
 | sort requests desc`
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
-func TestIntegratorProfileGroupsByTenant(t *testing.T) {
+func TestAPIKeyProfileGroupsByAccount(t *testing.T) {
 	c, _ := newCompiler(t)
-	got, err := c.Profile(Input{Profile: "integrator", Filters: []fields.Filter{{Field: "integrator", Op: fields.OpEq, Values: []string{"c3"}}}})
+	got, err := c.Profile(Input{Profile: "api_key", Filters: []fields.Filter{{Field: "api_key", Op: fields.OpEq, Values: []string{"k3"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "| filter (ClientId = \"c3\")\n") || !strings.Contains(got, "TenantId as tenant") || !strings.Contains(got, " by http_method, route, tenant\n") {
+	if !strings.Contains(got, "| filter (apiKeyId = \"k3\")\n") || !strings.Contains(got, "accountId as account") || !strings.Contains(got, " by http_method, route, account\n") {
 		t.Errorf("got\n%s", got)
 	}
 }
 
 func TestProfileTrendQuery(t *testing.T) {
 	c, _ := newCompiler(t)
-	got, err := c.ProfileTrend(tenantInput(), 5*time.Minute)
+	got, err := c.ProfileTrend(accountInput(), 5*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter (type = "api_usage")
-| filter (TenantId = 35 or TenantId = "35")
+	want := `filter (ispresent(resourcePath) and ispresent(responseLatency))
+| filter (accountId = 35 or accountId = "35")
 | fields status as plumb_status
 | stats count(*) as requests, sum(plumb_status >= 400) as errors, sum(plumb_status >= 500) as server_errors by bin(5m)`
 	if got != want {
@@ -61,13 +61,13 @@ func TestProfileTrendQuery(t *testing.T) {
 
 func TestProfileExceptionsQuery(t *testing.T) {
 	c, _ := newCompiler(t)
-	got, err := c.ProfileExceptions(tenantInput())
+	got, err := c.ProfileExceptions(accountInput())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter (ispresent(level_name) and ispresent(channel))
-| filter (extra.tenantId = 35 or extra.tenantId = "35")
-| fields context.exception.class as exception_class
+	want := `filter (logger like /^app\./)
+| filter (account_id = 35 or account_id = "35")
+| fields error.type as exception_class
 | filter ispresent(exception_class)
 | stats count(*) as count, max(@timestamp) as plumb_last_seen by exception_class
 | sort count desc
@@ -85,7 +85,7 @@ func TestProfileRejectsUnprofiledFieldsAndMissingValue(t *testing.T) {
 		want string
 	}{
 		{"not a profile field", Input{Profile: "route", Filters: []fields.Filter{{Field: "route", Op: fields.OpEq, Values: []string{"x"}}}}, `no profile for "route"`},
-		{"no value", Input{Profile: "tenant"}, "needs one Tenant"},
+		{"no value", Input{Profile: "account"}, "needs one Account"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,19 +98,19 @@ func TestProfileRejectsUnprofiledFieldsAndMissingValue(t *testing.T) {
 
 func TestProfileExceptionsNeedsAnExceptionSource(t *testing.T) {
 	cfg := &config.Config{
-		LogSources: []config.LogSource{{Name: "usage", Match: config.Match{Equals: map[string]string{"type": "api_usage"}}}},
+		LogSources: []config.LogSource{{Name: "gateway", Match: config.Match{Present: []string{"resourcePath"}}}},
 		CanonicalFields: map[string]config.CanonicalField{
-			"endpoint": {Type: config.TypeString, Paths: map[string]string{"usage": "route"}},
-			"status":   {Type: config.TypeInt, Paths: map[string]string{"usage": "status"}},
-			"tenant":   {Type: config.TypeInt, Paths: map[string]string{"usage": "TenantId"}},
+			"endpoint": {Type: config.TypeString, Paths: map[string]string{"gateway": "resourcePath"}},
+			"status":   {Type: config.TypeInt, Paths: map[string]string{"gateway": "status"}},
+			"account":  {Type: config.TypeInt, Paths: map[string]string{"gateway": "accountId"}},
 		},
-		Profiles: &config.Profiles{Source: "usage"},
+		Profiles: &config.Profiles{Source: "gateway", Fields: []string{"account"}},
 	}
 	c := NewCompiler(cfg)
-	if _, err := c.Profile(tenantInput()); err != nil {
+	if _, err := c.Profile(accountInput()); err != nil {
 		t.Fatalf("Profile: %v", err)
 	}
-	if _, err := c.ProfileExceptions(tenantInput()); err == nil || !strings.Contains(err.Error(), "exception_class") {
+	if _, err := c.ProfileExceptions(accountInput()); err == nil || !strings.Contains(err.Error(), "exception_class") {
 		t.Errorf("want an exception_class error, got %v", err)
 	}
 }

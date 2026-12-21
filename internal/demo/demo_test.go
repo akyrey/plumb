@@ -44,7 +44,7 @@ func run(t *testing.T, svc *insights.Service, q string) insights.Result {
 // Every example Saved Query compiles and runs on the demo engine.
 func TestExampleQueriesRun(t *testing.T) {
 	cfg, c, svc := setup(t)
-	values := map[string]string{"request": "01M9X", "tenant": "35"}
+	values := map[string]string{"request": "01M9X", "account": "35", "level": "error"}
 	for _, q := range cfg.Queries {
 		t.Run(q.ID, func(t *testing.T) {
 			text, err := c.Compile(query.Input{Text: q.Query, Params: q.Params, ParamValues: values, Sources: q.Sources})
@@ -62,12 +62,12 @@ func TestDrillDownFlow(t *testing.T) {
 	in := query.Input{Text: errs.Query, Sources: errs.Sources}
 	q, _ := c.Compile(in)
 	res := run(t, svc, q)
-	if len(res.Rows) == 0 || res.Rows[0]["errors"] == "" || res.Rows[0]["route"] == "" {
+	if len(res.Rows) == 0 || res.Rows[0]["errors"] == "" || res.Rows[0]["resourcePath"] == "" {
 		t.Fatalf("no grouped errors: %+v", res.Rows)
 	}
 
 	// Request Set for the top endpoint.
-	in.Filters = []fields.Filter{{Field: "route", Op: fields.OpEq, Values: []string{res.Rows[0]["route"]}}}
+	in.Filters = []fields.Filter{{Field: "route", Op: fields.OpEq, Values: []string{res.Rows[0]["resourcePath"]}}}
 	rsq, err := c.RequestSet(in, "request_id")
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestDrillDownFlow(t *testing.T) {
 	for _, r := range entries.Rows {
 		seen[r[insights.FieldSource]] = true
 	}
-	for _, src := range []string{"access", "usage", "application"} {
+	for _, src := range []string{"access", "gateway", "application"} {
 		if !seen[src] {
 			t.Errorf("no %s entries in request set logs (seen %v)", src, seen)
 		}

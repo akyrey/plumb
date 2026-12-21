@@ -293,9 +293,9 @@ logSources:
     match:
       prefix: { logger: "http.log.access" } # access log
     defaultColumns: [status, duration]
-  - name: usage
+  - name: gateway
     match:
-      equals: { type: "api_usage" }
+      equals: { type: "api_gateway" }
 
 canonicalFields:
   status:
@@ -318,7 +318,7 @@ func TestApplySettingsLeavesLogSourcesAloneWhenNil(t *testing.T) {
 func TestApplySettingsEditsLogSources(t *testing.T) {
 	s := editableSettings()
 	s.LogSources = []LogSource{
-		{Name: "usage", Label: "Usage", Match: Match{Equals: map[string]string{"type": "api_usage"}}},
+		{Name: "gateway", Label: "Gateway", Match: Match{Equals: map[string]string{"type": "api_gateway"}}},
 		{Name: "access", Label: "Web", Match: Match{Prefix: map[string]string{"logger": "http.log.access"}}, DefaultColumns: []string{"status"}},
 		{Name: "jobs", Match: Match{Present: []string{"job_id"}, Equals: map[string]string{"queue": "default"}}},
 	}
@@ -330,7 +330,7 @@ func TestApplySettingsEditsLogSources(t *testing.T) {
 	if err != nil {
 		t.Fatalf("result does not parse: %v\n%s", err, out)
 	}
-	if got := cfg.SourceNames(); strings.Join(got, ",") != "usage,access,jobs" {
+	if got := cfg.SourceNames(); strings.Join(got, ",") != "gateway,access,jobs" {
 		t.Errorf("order = %v", got)
 	}
 	jobs, _ := cfg.Source("jobs")
@@ -376,7 +376,7 @@ func TestSaveMainRejectsRemovingAReferencedLogSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := SettingsOf(cfg)
-	s.LogSources = s.LogSources[:1] // canonicalFields still map usage and application
+	s.LogSources = s.LogSources[:1] // canonicalFields still map gateway and application
 	next, err := ApplySettings(data, s)
 	if err != nil {
 		t.Fatalf("ApplySettings: %v", err)

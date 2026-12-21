@@ -1,4 +1,8 @@
 # Team configuration for plumb. Keep this directory in a shared git repo.
+#
+# This example describes a made-up web shop: a few HTTP services behind
+# Amazon API Gateway, each fronted by nginx, that write structured JSON logs.
+# Replace the Log Sources and Canonical Fields with the shapes of your own logs.
 region: eu-west-1 # TODO: set the real region (or remove to use your AWS profile's region)
 
 # AWS IAM Identity Center (SSO). plumb signs in with these settings and keeps
@@ -30,59 +34,64 @@ guardrails:
 
 # Order matters: an entry gets the first Log Source whose match holds.
 logSources:
+  # nginx access log in JSON (log_format ... escape=json), one line per
+  # request. The log_format writes a constant "log_type":"access".
   - name: access
     label: Access
     match:
-      prefix: { logger: "http.log.access" }
-    defaultColumns: [request.method, request.uri, status, duration, resp_headers.X-Request-Id.0]
-  - name: usage
-    label: Usage
+      equals: { log_type: "access" }
+    defaultColumns: [request_method, request_uri, status, request_time, request_id]
+  # Amazon API Gateway access log in JSON, built from $context variables:
+  # one entry per Request, with the route template and the latency in ms.
+  - name: gateway
+    label: Gateway
     match:
-      equals: { type: "api_usage" }
-    defaultColumns: [method, route, status, Latency, TenantId, ClientId, requestId]
+      present: [resourcePath, responseLatency]
+    defaultColumns: [httpMethod, resourcePath, status, responseLatency, accountId, apiKeyId, requestId]
+  # The services' own structured JSON logs; every logger is named app.<area>.
   - name: application
     label: Application
     match:
-      present: [level_name, channel]
-    defaultColumns: [level_name, message, extra.kind, extra.request_id, extra.tenantId]
+      prefix: { logger: "app." }
+    defaultColumns: [level, message, logger, request_id, account_id]
 
 canonicalFields:
   request_id:
     label: Request
     type: string
     paths:
-      access: resp_headers.X-Request-Id.0
-      usage: requestId
-      application: extra.request_id
-  tenant:
-    label: Tenant
+      access: request_id # nginx logs the X-Request-Id that API Gateway forwards
+      gateway: requestId
+      application: request_id
+  account:
+    label: Account
     type: int
     paths:
-      usage: TenantId
-      application: extra.tenantId
-  integrator:
-    label: Integrator
+      gateway: accountId # set by the authorizer: $context.authorizer.accountId
+      application: account_id
+  api_key:
+    label: API key
     type: string
     paths:
-      usage: ClientId
-      application: extra.clientId
+      gateway: apiKeyId # $context.identity.apiKeyId
+      application: api_key_id
   user:
     label: User
     type: string
     paths:
-      access: user_id
-      application: extra.userId
+      access: remote_user
+      application: user_id
   http_method:
     label: Method
     type: string
     paths:
-      access: request.method
-      usage: method
+      access: request_method
+      gateway: httpMethod
   route:
     label: Route
     type: string
     paths:
-      usage: route
+      gateway: resourcePath
   endpoint:
     label: Endpoint
     type: string
@@ -92,18 +101,23 @@ canonicalFields:
     type: int
     paths:
       access: status
-      usage: status
+      gateway: status
   execution_context:
     label: Execution Context
     type: enum
     values: [WEB, TASK]
     paths:
-      application: extra.kind
+      application: context
   exception_class:
-    label: Exception
+    label: Error type
     type: string
     paths:
-      application: context.exception.class # verify against a real error entry
+      application: error.type
+
+# Profiles: a summary of one Account or one API key (who is calling, how
+# often it fails, what it calls). Reads the board's source by default.
+profiles:
+  fields: [account, api_key]
 
 # Request Timeline (docs/adr/0004). Both parts are optional: without them the
 # Timeline shows entries as markers only.
@@ -112,13 +126,13 @@ timeline:
   # the bar runs from its timestamp minus the duration to its timestamp.
   request:
     source: access
-    duration: { path: duration, unit: s }
-  # How queued Jobs are logged. id stays the same across retries.
+    duration: { path: request_time, unit: s }
+  # How background Jobs are logged. id stays the same across retries.
   jobs:
-    id: context.job_uuid # TODO: confirm against a real job entry
-    name: context.job
-    start: { equals: { message: job.processing } }
-    end: { equals: { message: job.processed } }
+    id: job.id
+    name: job.name
+    start: { equals: { message: job.started } }
+    end: { equals: { message: job.completed } }
     failed: { equals: { message: job.failed } }
     stuckAfter: 15m # Jobs explorer: a Job with no finish after this long is stuck
 
@@ -128,8 +142,8 @@ timeline:
 # with one entry per Request. Remove the section to open on an empty query.
 board:
   name: Endpoint health
-  source: usage
-  latency: { path: Latency, unit: ms }
+  source: gateway
+  latency: { path: responseLatency, unit: ms }
   trend: true # one more query for the per-Endpoint sparklines (scans the same bytes again)
   failing: request-set-logs # opened on an Endpoint's failing Requests, as a Request Set
   minRequests: 10 # Endpoints with fewer Requests are never flagged

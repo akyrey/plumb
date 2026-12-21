@@ -24,7 +24,7 @@ type Translation struct {
 
 var selectorSegRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// selector turns "extra.request_id" / "a.0" into "$.extra.request_id" /
+// selector turns "ctx.request_id" / "a.0" into "$.ctx.request_id" /
 // "$.a[0]". Segments with characters JSON selectors cannot express (such
 // as '-') make the path untranslatable.
 func selector(path string) (string, bool) {

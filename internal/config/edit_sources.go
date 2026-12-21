@@ -112,7 +112,7 @@ func sameMatch(a, b Match) bool {
 }
 
 // matchNode writes m the way plumb.yaml spells it:
-// equals: { type: "api_usage" }, present: [level_name, channel].
+// equals: { log_type: "access" }, present: [level, message].
 func matchNode(m Match) *yaml.Node {
 	out := &yaml.Node{Kind: yaml.MappingNode}
 	for _, c := range []struct {

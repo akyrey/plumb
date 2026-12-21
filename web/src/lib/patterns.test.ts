@@ -17,8 +17,8 @@ const cfg = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: { prefix: { logger: 'http.log.access' } }, defaultColumns: ['request.method', 'status'] },
-    { name: 'usage', match: { equals: { type: 'api_usage' } }, defaultColumns: ['route'] },
-    { name: 'application', match: { present: ['level_name'] }, defaultColumns: ['level_name', 'message', 'extra.kind'] },
+    { name: 'gateway', match: { equals: { type: 'api_gateway' } }, defaultColumns: ['route'] },
+    { name: 'application', match: { present: ['level_name'] }, defaultColumns: ['level_name', 'message', 'ctx.kind'] },
   ],
   canonicalFields: {},
   guardrails: { defaultRangeMs: 3_600_000, confirmRangeOverMs: 86_400_000, requestSetCap: 500 },
@@ -77,7 +77,7 @@ describe('pattern field', () => {
     expect(patternFieldOptions(cfg, ['access'])).toEqual(['@message']);
   });
 
-  it('defaults to the Laravel message for Application-only steps, else @message', () => {
+  it('defaults to the application message for Application-only steps, else @message', () => {
     expect(defaultPatternField(cfg, ['application'])).toBe('message');
     expect(defaultPatternField(cfg, [])).toBe('@message');
     expect(defaultPatternField(cfg, ['application', 'access'])).toBe('@message');
@@ -98,8 +98,8 @@ describe('groupByPattern', () => {
   });
 
   it('quotes fields that need it', () => {
-    const t = groupByPattern(newTrail(ctx, adHocStep()), 'extra.my-msg');
-    expect(current(t).text).toBe('pattern `extra.my-msg`\n| sort @sampleCount desc');
+    const t = groupByPattern(newTrail(ctx, adHocStep()), 'ctx.my-msg');
+    expect(current(t).text).toBe('pattern `ctx.my-msg`\n| sort @sampleCount desc');
   });
 
   it('drops presentation-only step settings', () => {
@@ -113,7 +113,7 @@ describe('groupByPattern', () => {
 
 describe('patternEntries', () => {
   it('lists the entries matching a pattern through a regex filter', () => {
-    const base: Step = { ...adHocStep('filter level >= 400\n| sort @timestamp desc'), filters: [{ field: 'tenant', op: 'eq', values: ['7'] }] };
+    const base: Step = { ...adHocStep('filter level >= 400\n| sort @timestamp desc'), filters: [{ field: 'account', op: 'eq', values: ['7'] }] };
     let t = groupByPattern(newTrail(ctx, base), 'message');
     t = patternEntries(t, 'Order <*> failed');
     const s = current(t);

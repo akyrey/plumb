@@ -1,13 +1,13 @@
 name: Application errors
-description: Laravel log entries at ERROR level or above.
+description: Application log entries at error level.
 tags: [errors]
 sources: [application]
 params:
-  - name: min_level
-    label: Minimum Monolog level
-    type: int
-    default: "400"
+  - name: level
+    label: Level
+    type: string
+    default: error
 query: |
-  filter level >= {{min_level}}
-  | fields @timestamp, level_name, message, extra.kind, extra.request_id, extra.tenantId
+  filter level = {{level}}
+  | fields @timestamp, level, message, context, request_id, account_id
   | sort @timestamp desc

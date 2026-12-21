@@ -38,7 +38,7 @@ export const FACET_TOP = 8;
 
 export const SOURCE_FACET: FacetSpec = { key: SOURCE, label: 'Log Source', kind: 'source', field: SOURCE };
 
-/** Monolog writes the level by name or by number. */
+/** Where loggers write the level: by name (level_name) or by name or number (level). */
 const LEVEL_PATHS = ['level_name', 'level'];
 
 /** Insights' own columns, and ours, never worth a facet of their own. */

@@ -46,7 +46,7 @@ func (f *fakeAPI) GetQueryResults(context.Context, *cloudwatchlogs.GetQueryResul
 		Statistics: &types.QueryStatistics{BytesScanned: 2048, RecordsMatched: 1},
 		Results: [][]types.ResultField{{
 			{Field: aws.String("@timestamp"), Value: aws.String("2026-12-11 23:23:13.574")},
-			{Field: aws.String("@message"), Value: aws.String(`{"type":"api_usage"}`)},
+			{Field: aws.String("@message"), Value: aws.String(`{"type":"api_gateway"}`)},
 			{Field: aws.String("@ptr"), Value: aws.String("ptr")},
 		}},
 	}, nil
@@ -62,8 +62,8 @@ func (f *fakeAPI) StopQuery(context.Context, *cloudwatchlogs.StopQueryInput, ...
 type fakeClassifier struct{}
 
 func (fakeClassifier) Classify(e map[string]any) string {
-	if e["type"] == "api_usage" {
-		return "usage"
+	if e["type"] == "api_gateway" {
+		return "gateway"
 	}
 	return "other"
 }
@@ -87,7 +87,7 @@ func TestRunPollsUntilComplete(t *testing.T) {
 	if strings.Join(res.Fields, ",") != "@timestamp,@message" {
 		t.Errorf("fields = %v", res.Fields)
 	}
-	if row[FieldSource] != "usage" || row[FieldPtr] != "" {
+	if row[FieldSource] != "gateway" || row[FieldPtr] != "" {
 		t.Errorf("row = %+v", row)
 	}
 	if aws.ToInt32(api.started.Limit) != DefaultLimit || aws.ToInt64(api.started.StartTime) != request().Start.Unix() {

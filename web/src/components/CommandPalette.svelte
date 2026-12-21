@@ -102,7 +102,7 @@
       bind:value={input}
       oninput={() => (active = 0)}
       {onkeydown}
-      placeholder="Search queries, Trails, History — or paste a request id, Job id or Tenant"
+      placeholder="Search queries, Trails, History — or paste a request id, Job id or other value"
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"

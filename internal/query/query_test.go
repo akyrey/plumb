@@ -67,9 +67,9 @@ func TestCompileSavedQueryWithSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter (type = "api_usage")
+	want := `filter (ispresent(resourcePath) and ispresent(responseLatency))
 | filter status >= 500
-| stats count(*) as errors by method, route
+| stats count(*) as errors by httpMethod, resourcePath
 | sort errors desc`
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -80,15 +80,15 @@ func TestCompileFieldParamAndFilters(t *testing.T) {
 	c, cfg := newCompiler(t)
 	in := savedInput(t, cfg, "request-timeline")
 	in.ParamValues = map[string]string{"request": "01ABC"}
-	in.Sources = []string{"usage", "application"}
+	in.Sources = []string{"gateway", "application"}
 	in.Filters = []fields.Filter{{Field: "execution_context", Op: fields.OpNeq, Values: []string{"TASK"}}}
 	got, err := c.Compile(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter (type = "api_usage") or (ispresent(level_name) and ispresent(channel))
-| filter not (extra.kind = "TASK")
-| filter (requestId = "01ABC" or extra.request_id = "01ABC")
+	want := `filter (ispresent(resourcePath) and ispresent(responseLatency)) or (logger like /^app\./)
+| filter not (context = "TASK")
+| filter (requestId = "01ABC" or request_id = "01ABC")
 | fields @timestamp, @message, @log
 | sort @timestamp asc`
 	if got != want {
@@ -103,15 +103,16 @@ func TestCompileParams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "filter level >= 400") {
+	if !strings.Contains(got, `filter level = "error"`) {
 		t.Errorf("default not applied:\n%s", got)
 	}
-	in.ParamValues = map[string]string{"min_level": "abc"}
-	if _, err := c.Compile(in); err == nil || !strings.Contains(err.Error(), "not an integer") {
+	account := savedInput(t, cfg, "account-activity")
+	account.ParamValues = map[string]string{"account": "abc"}
+	if _, err := c.Compile(account); err == nil || !strings.Contains(err.Error(), "not an integer") {
 		t.Errorf("want int error, got %v", err)
 	}
-	tenant := savedInput(t, cfg, "tenant-activity")
-	if _, err := c.Compile(tenant); err == nil || !strings.Contains(err.Error(), "needs a value") {
+	account.ParamValues = nil
+	if _, err := c.Compile(account); err == nil || !strings.Contains(err.Error(), "needs a value") {
 		t.Errorf("want required error, got %v", err)
 	}
 }
@@ -120,7 +121,7 @@ func TestCompileOptionalFieldParam(t *testing.T) {
 	c, _ := newCompiler(t)
 	got, err := c.Compile(Input{
 		Text:   "filter {{t}} | stats count(*)",
-		Params: []config.Param{{Name: "t", Field: "tenant"}},
+		Params: []config.Param{{Name: "t", Field: "account"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -158,14 +159,14 @@ func TestCompileFilterErrors(t *testing.T) {
 func TestHistogramEntriesAndRequestSet(t *testing.T) {
 	c, cfg := newCompiler(t)
 	in := savedInput(t, cfg, "server-errors-by-endpoint")
-	in.Filters = []fields.Filter{{Field: "route", Raw: true, Op: fields.OpEq, Values: []string{"api.v1.cart.items.store"}}}
+	in.Filters = []fields.Filter{{Field: "resourcePath", Raw: true, Op: fields.OpEq, Values: []string{"/v1/cart/items"}}}
 
 	h, err := c.Histogram(in, 5*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantH := `filter (type = "api_usage")
-| filter (route = "api.v1.cart.items.store")
+	wantH := `filter (ispresent(resourcePath) and ispresent(responseLatency))
+| filter (resourcePath = "/v1/cart/items")
 | filter status >= 500
 | stats count(*) as count by bin(5m)`
 	if h != wantH {
@@ -184,7 +185,7 @@ func TestHistogramEntriesAndRequestSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantRS := "| fields coalesce(`resp_headers.X-Request-Id.0`, requestId, extra.request_id) as plumb_request_id\n" +
+	wantRS := "| fields coalesce(request_id, requestId) as plumb_request_id\n" +
 		"| filter ispresent(plumb_request_id)\n" +
 		"| stats max(@timestamp) as plumb_last_seen by plumb_request_id\n" +
 		"| sort plumb_last_seen desc"

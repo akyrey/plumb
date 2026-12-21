@@ -8,13 +8,13 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', label: 'Access', match: { prefix: { logger: 'http.log.access' } } },
-    { name: 'usage', label: 'Usage', match: { equals: { type: 'api_usage' } } },
+    { name: 'gateway', label: 'Gateway', match: { equals: { type: 'api_gateway' } } },
     { name: 'application', label: 'Application', match: { present: ['level_name'] } },
   ],
   canonicalFields: {
-    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', usage: 'requestId', application: 'extra.request_id' } },
-    status: { type: 'int', paths: { access: 'status', usage: 'status' } },
-    execution_context: { type: 'enum', values: ['WEB', 'TASK'], paths: { application: 'extra.kind' } },
+    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', gateway: 'requestId', application: 'ctx.request_id' } },
+    status: { type: 'int', paths: { access: 'status', gateway: 'status' } },
+    execution_context: { type: 'enum', values: ['WEB', 'TASK'], paths: { application: 'ctx.kind' } },
   },
   guardrails: { defaultRangeMs: 3600000, confirmRangeOverMs: 604800000, requestSetCap: 200 },
   queries: [],
@@ -22,10 +22,10 @@ const cfg: ConfigSummary = {
   timeline: {
     request: { source: 'access', duration: { path: 'duration', unit: 's' } },
     jobs: {
-      id: 'context.job_uuid',
-      name: 'context.job',
-      start: { equals: { message: 'job.processing' } },
-      end: { equals: { message: 'job.processed' } },
+      id: 'context.job_id',
+      name: 'context.job_name',
+      start: { equals: { message: 'job.started' } },
+      end: { equals: { message: 'job.completed' } },
       failed: { equals: { message: 'job.failed' } },
     },
   },
@@ -39,11 +39,11 @@ function row(at: number, source: string, entry: Record<string, unknown>, app = '
   return { '@timestamp': ts(at), '@source': source, '@log': `123:/production/services/${app}`, '@message': JSON.stringify(entry) };
 }
 const access = (at: number, id: string, seconds: number, status = 200) => row(at, 'access', { logger: 'http.log.access.log0', level: 'info', duration: seconds, status, resp_headers: { 'X-Request-Id': [id] } });
-const usage = (at: number, id: string) => row(at, 'usage', { type: 'api_usage', requestId: id, status: 200 });
-const web = (at: number, id: string, message = 'hello', level = 'DEBUG') => row(at, 'application', { level_name: level, message, extra: { request_id: id, kind: 'WEB' } });
+const gateway = (at: number, id: string) => row(at, 'gateway', { type: 'api_gateway', requestId: id, status: 200 });
+const web = (at: number, id: string, message = 'hello', level = 'DEBUG') => row(at, 'application', { level_name: level, message, ctx: { request_id: id, kind: 'WEB' } });
 const task = (at: number, id: string, message: string, ctx: Record<string, unknown> = {}, level = 'INFO') =>
-  row(at, 'application', { level_name: level, message, context: ctx, extra: { request_id: id, kind: 'TASK' } });
-const job = (uuid: string, name = 'SyncOrder') => ({ job_uuid: uuid, job: name });
+  row(at, 'application', { level_name: level, message, context: ctx, ctx: { request_id: id, kind: 'TASK' } });
+const job = (uuid: string, name = 'SyncOrder') => ({ job_id: uuid, job_name: name });
 
 const build = (rows: Record<string, string>[], opts: { windowEnd?: number } = {}) => buildTimeline(prepare(rows), cfg, { appOf, ...opts });
 
@@ -57,7 +57,7 @@ describe('matches', () => {
 });
 
 describe('levelRank', () => {
-  it('reads Monolog level names, plain levels and HTTP 5xx', () => {
+  it('reads level names, plain levels and HTTP 5xx', () => {
     expect(levelRank({ level_name: 'ERROR' }, '')).toBe(LEVEL_ERROR);
     expect(levelRank({ level_name: 'DEBUG' }, '')).toBeLessThan(levelRank({ level: 'info' }, ''));
     expect(levelRank({ level: 'info' }, '503')).toBe(LEVEL_ERROR);
@@ -69,11 +69,11 @@ describe('buildTimeline: one Request', () => {
   const id = 'R1';
   const rows = [
     web(0, id, 'received'),
-    usage(301, id),
+    gateway(301, id),
     access(300, id, 0.3),
-    task(1000, id, 'job.processing', job('J1')),
+    task(1000, id, 'job.started', job('J1')),
     task(1500, id, 'payload.built', job('J1'), 'DEBUG'),
-    task(2000, id, 'job.processed', job('J1')),
+    task(2000, id, 'job.completed', job('J1')),
   ];
 
   it('draws the HTTP bar from the access duration', () => {
@@ -90,7 +90,7 @@ describe('buildTimeline: one Request', () => {
     const laneOf = (msg: string) => r.ticks.find((t) => t.message === msg)?.lane;
     expect(laneOf('payload.built')).toBe('orders-api|job:J1');
     expect(laneOf('received')).toBe('orders-api|web:application');
-    expect(r.lanes.map((l) => l.label)).toEqual(['Access', 'Usage', 'Application WEB', 'SyncOrder']);
+    expect(r.lanes.map((l) => l.label)).toEqual(['Access', 'Gateway', 'Application WEB', 'SyncOrder']);
   });
 
   it('spans from the first entry to the end of the last Job', () => {
@@ -119,35 +119,35 @@ describe('buildTimeline: Job attempts', () => {
   it('puts retries of the same Job id on one Job, failed attempts first', () => {
     const [r] = build([
       access(100, id, 0.1),
-      task(500, id, 'job.processing', job('J1')),
+      task(500, id, 'job.started', job('J1')),
       task(900, id, 'job.failed', job('J1'), 'ERROR'),
-      task(10900, id, 'job.processing', job('J1')),
-      task(11500, id, 'job.processed', job('J1')),
+      task(10900, id, 'job.started', job('J1')),
+      task(11500, id, 'job.completed', job('J1')),
     ]).requests;
     expect(r.jobs[0].attempts.map((a) => a.status)).toEqual(['failed', 'ok']);
   });
 
   it('leaves a Job with no finish open, up to its last line', () => {
-    const [r] = build([task(500, id, 'job.processing', job('J1')), task(800, id, 'step', job('J1'))], { windowEnd: T0 + 99999 }).requests;
+    const [r] = build([task(500, id, 'job.started', job('J1')), task(800, id, 'step', job('J1'))], { windowEnd: T0 + 99999 }).requests;
     expect(r.jobs[0].attempts).toEqual([{ start: T0 + 500, end: T0 + 800, status: 'open', openStart: false, openEnd: true }]);
   });
 
   it('runs a Job with only a start to the end of the window', () => {
-    const [r] = build([task(500, id, 'job.processing', job('J1'))], { windowEnd: T0 + 5000 }).requests;
+    const [r] = build([task(500, id, 'job.started', job('J1'))], { windowEnd: T0 + 5000 }).requests;
     expect(r.jobs[0].attempts[0]).toMatchObject({ end: T0 + 5000, openEnd: true });
   });
 
   it('opens a Job on the left when its start is outside the window', () => {
-    const [r] = build([task(500, id, 'step', job('J1')), task(900, id, 'job.processed', job('J1'))]).requests;
+    const [r] = build([task(500, id, 'step', job('J1')), task(900, id, 'job.completed', job('J1'))]).requests;
     expect(r.jobs[0].attempts).toEqual([{ start: T0 + 500, end: T0 + 900, status: 'ok', openStart: true, openEnd: false }]);
   });
 
   it('starts a retry whose start line is missing after the previous attempt', () => {
     const [r] = build([
-      task(500, id, 'job.processing', job('J1')),
+      task(500, id, 'job.started', job('J1')),
       task(900, id, 'job.failed', job('J1'), 'ERROR'),
       task(5000, id, 'step', job('J1')),
-      task(6000, id, 'job.processed', job('J1')),
+      task(6000, id, 'job.completed', job('J1')),
     ]).requests;
     expect(r.jobs[0].attempts[1]).toEqual({ start: T0 + 5000, end: T0 + 6000, status: 'ok', openStart: true, openEnd: false });
   });
@@ -156,10 +156,10 @@ describe('buildTimeline: Job attempts', () => {
 describe('buildTimeline: attribution of TASK lines', () => {
   const id = 'R1';
   const twoJobs = [
-    task(1000, id, 'job.processing', job('A', 'First')),
-    task(2000, id, 'job.processed', job('A', 'First')),
-    task(1500, id, 'job.processing', job('B', 'Second')),
-    task(3000, id, 'job.processed', job('B', 'Second')),
+    task(1000, id, 'job.started', job('A', 'First')),
+    task(2000, id, 'job.completed', job('A', 'First')),
+    task(1500, id, 'job.started', job('B', 'Second')),
+    task(3000, id, 'job.completed', job('B', 'Second')),
   ];
   it('matches a line without a Job id by time when only one Job could fit', () => {
     const [r] = build([...twoJobs, task(2500, id, 'lonely')]).requests;
@@ -178,7 +178,7 @@ describe('buildTimeline: attribution of TASK lines', () => {
 
 describe('buildTimeline: Apps and Request Sets', () => {
   it('groups by App only when the Request spans several', () => {
-    const [r] = build([access(300, 'R1', 0.3), row(100, 'application', { level_name: 'INFO', message: 'paid', extra: { request_id: 'R1', kind: 'WEB' } }, 'payments-api')]).requests;
+    const [r] = build([access(300, 'R1', 0.3), row(100, 'application', { level_name: 'INFO', message: 'paid', ctx: { request_id: 'R1', kind: 'WEB' } }, 'payments-api')]).requests;
     expect(r.apps).toEqual(['orders-api', 'payments-api']);
     expect(r.lanes.map((l) => l.label)).toEqual(['orders-api · Access', 'payments-api · Application WEB']);
   });
@@ -199,8 +199,8 @@ describe('sortRequests', () => {
     access(100, 'fast', 0.1),
     access(2000, 'slow', 1.5),
     web(2100, 'err', 'boom', 'ERROR'),
-    task(3000, 'jobby', 'job.processing', job('J')),
-    task(3100, 'jobby', 'job.processed', job('J')),
+    task(3000, 'jobby', 'job.started', job('J')),
+    task(3100, 'jobby', 'job.completed', job('J')),
   ]);
   const ids = (key: Parameters<typeof sortRequests>[1]) => sortRequests(tl.requests, key).map((r) => r.id);
 
@@ -235,7 +235,7 @@ describe('incompleteRequests', () => {
   });
   it('flags Requests that may continue past the cut, and open Jobs', () => {
     const hour = 3600_000;
-    const tl = build([access(0, 'early', 0.1), task(1000, 'open', 'job.processing', job('J')), access(7 * hour, 'late', 0.1)]);
+    const tl = build([access(0, 'early', 0.1), task(1000, 'open', 'job.started', job('J')), access(7 * hour, 'late', 0.1)]);
     expect([...incompleteRequests(tl, 3, 3)].sort()).toEqual(['late', 'open']);
   });
 });

@@ -35,7 +35,7 @@ const (
 	// ModeBoard and ModeBoardTrend run the Endpoint health board (docs/adr/0006).
 	ModeBoard      = "board"
 	ModeBoardTrend = "board-trend"
-	// ModeProfile and its companions run a Tenant / Integrator profile (D55).
+	// ModeProfile and its companions run a profile (D55).
 	ModeProfile           = "profile"
 	ModeProfileTrend      = "profile-trend"
 	ModeProfileExceptions = "profile-exceptions"

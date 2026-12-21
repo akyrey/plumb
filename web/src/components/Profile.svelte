@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A Tenant / Integrator profile (D55): how one value of a profiled
+  // A profile (D55): how one value of a profiled
   // Canonical Field is doing over the current Environment, Apps and range.
   // Every figure opens a normal Trail step in a new tab.
   import { session } from '../lib/session.svelte';
@@ -135,7 +135,7 @@
       {#each summary.counterparts as c (c.field)}
         {@const other = fieldLabel(session.cfg, c.field)}
         <div class="card">
-          <h3>{other}s <span class="muted small">{field === 'tenant' ? 'calling on its behalf' : 'it acts for'}</span></h3>
+          <h3>{other}s <span class="muted small">seen with it</span></h3>
           <table data-testid="profile-counterparts">
             <thead><tr><th>{other}</th><th class="num">Requests</th><th class="num">5xx</th><th><span class="visually-hidden">Profile</span></th></tr></thead>
             <tbody>

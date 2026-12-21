@@ -50,36 +50,36 @@ guardrails:
 
 logSources:
   access:      { match: { prefix: { logger: "http.log.access" } } }
-  usage:       { match: { equals: { type: "api_usage" } } }
-  application: { match: { present: [level_name, channel] } }
+  gateway:     { match: { equals: { type: "api_gateway" } } }
+  application: { match: { present: [level, logger] } }
 
 canonicalFields:
   request_id:
     type: string
-    paths: { access: "resp_headers.X-Request-Id.0", usage: requestId, application: extra.request_id }
-  tenant:
+    paths: { access: request_id, gateway: requestId, application: request_id }
+  account:
     type: int
-    paths: { usage: TenantId, application: extra.tenantId }
-  integrator:
+    paths: { gateway: accountId, application: account_id }
+  api_key:
     type: string
-    paths: { usage: ClientId, application: extra.clientId }
+    paths: { gateway: apiKeyId, application: api_key_id }
   user:
     type: string
-    paths: { access: user_id, application: extra.userId }
+    paths: { access: user_id, application: user_id }
   endpoint:
     type: string
     composite: ["method", "route"]
-    paths: { usage: { method: method, route: route } }
+    paths: { gateway: { method: method, route: route } }
   execution_context:
     type: enum
     values: [WEB, TASK]
-    paths: { application: extra.kind }
+    paths: { application: context }
   exception_class:
     type: string
     paths: { application: context.exception.class }   # verify on a real error
   status:
     type: int
-    paths: { access: status, usage: status }
+    paths: { access: status, gateway: status }
 ```
 
 ```yaml
@@ -147,13 +147,13 @@ Every phase is built test-first (unit tests for the pure packages, integration t
 - **Done when** a query saved in the UI is picked up again from the reloaded YAML.
 
 ### Phase 7: Live Tail
-- `internal/livetail`: translate simple Trail filters (`=`, `!=` on Canonical Fields or paths) into a JSON filter pattern such as `{ ($.extra.tenantId = 1) || ($.TenantId = "35") }`, and report the filters it dropped.
+- `internal/livetail`: translate simple Trail filters (`=`, `!=` on Canonical Fields or paths) into a JSON filter pattern such as `{ ($.account_id = 1) || ($.accountId = "35") }`, and report the filters it dropped.
 - StartLiveTail event stream → SSE to the browser; at most 10 log groups (enforced); pause and resume; a client-side buffer cap; auto-stop on tab close or idle (Live Tail is billed per minute).
 - **Done when** tailing from a Trail step streams entries matching its filters and shows any dropped filters.
 
 ### Phase 8: Release and team onboarding
 - goreleaser to GitHub Releases, plus `go install` instructions.
-- Team config repo seeded with the starter YAML above and 5–8 Saved Queries covering the common paths (errors by endpoint, slowest endpoints, Request timeline, Tenant activity, Integrator traffic, exceptions by class).
+- Team config repo seeded with the starter YAML above and 5–8 Saved Queries covering the common paths (errors by endpoint, slowest endpoints, Request timeline, Account activity, API key traffic, errors by type).
 - README: AWS SSO setup, IAM permissions, config repo workflow.
 
 ## Risks and open checks
@@ -188,10 +188,10 @@ Not yet verified against real AWS: no credentials were available while building 
 2. Fill in the `sso` section, run `plumb serve --config examples/team-config` and sign in. The header should show your role and account, and both Environments with their Apps.
 3. Run **Server errors by endpoint** on staging and check that the columns are `method, route, errors`.
 4. Run **Exceptions by class** on a range with a known error. If it returns nothing, look at a real error entry and fix `exception_class` in `plumb.yaml` (open check).
-5. Click a request id in an **Access** entry. The filter should say *Request* and match entries from all three sources. This checks that the backtick-quoted `resp_headers.X-Request-Id.0` path works.
-6. Filter by Tenant `35`: Usage entries (`TenantId: "35"`) and Application entries (`tenantId: 35`) should both match (D6).
+5. Click a request id in an **Access** entry. The filter should say *Request* and match entries from all three sources. This checks that a backtick-quoted path (one with `-`, such as `resp_headers.X-Request-Id.0`) works.
+6. Filter by Account `35`: Gateway entries (`accountId: "35"`) and Application entries (`account_id: 35`) should both match (D6).
 7. Try a Request Set follow-up and check how long the generated query is with 200 ids (open check from the plan).
-8. Live Tail with a Tenant filter: check the pattern `$.TenantId = 35 || $.TenantId = "35"` is accepted (D16).
+8. Live Tail with an Account filter: check the pattern `$.accountId = 35 || $.accountId = "35"` is accepted (D16).
 9. **Group by pattern** on Application errors: check the severity labels (the AWS pages disagree: ERROR/WARN/INFO vs Error/Warning/Info/Debug) and the token format (`<Token-1>` vs `<*>`), and that *Show entries* returns the pattern's count (D46).
 10. **Jobs explorer**: replace the placeholder job paths in `timeline.jobs`, then check that the lifecycle lines are classified, in particular when a match path holds a `-` (ADR 0005, D47).
-11. **Endpoint health board**: check that `sum(status >= 500)` counts matching entries on real Usage logs, and that the 5xx figures agree with **Server errors by endpoint** (ADR 0006).
+11. **Endpoint health board**: check that `sum(status >= 500)` counts matching entries on real Gateway logs, and that the 5xx figures agree with **Server errors by endpoint** (ADR 0006).

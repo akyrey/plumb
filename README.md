@@ -1,10 +1,10 @@
 # plumb
 
-A local web UI for **CloudWatch Logs Insights** that makes it easy to drill down into the logs of our Laravel APIs: start broad, narrow down one click at a time, then go back up without losing your place.
+A local web UI for **CloudWatch Logs Insights** that makes it easy to drill down into the logs of your services: start broad, narrow down one click at a time, then go back up without losing your place.
 
 - **One toggle between staging and production.** Saved Queries never mention a log group: plumb works them out from the App and the Environment.
-- **Typed parameters.** Saved Queries take `{{tenant}}`, `{{request}}` and similar, and plumb shows a small form to fill them in.
-- **Canonical Fields.** "Request id", "tenant" and others mean the same thing in Access, Usage and Application logs, even though each stores them under a different key. Click a request id anywhere and you get every entry of that Request, queued jobs included.
+- **Typed parameters.** Saved Queries take `{{account}}`, `{{request}}` and similar, and plumb shows a small form to fill them in.
+- **Canonical Fields.** "Request id", "account" and others mean the same thing in, say, your web server, API gateway and application logs, even though each stores them under a different key. Click a request id anywhere and you get every entry of that Request, background jobs included.
 - **A Trail of Drill-down steps** (filter, exclude, group by, group by Message Pattern, show entries, declared follow-ups, Request Sets). The Trail lives in the URL, so you can paste it to a teammate.
 - **An Endpoint health board** to start from: Requests, 5xx/4xx rates and latency percentiles per Endpoint, with the ones over the team's thresholds flagged.
 - **Live Tail** that starts from whatever step you're on.
@@ -88,7 +88,7 @@ make build         # → bin/plumb (UI embedded)
 |---|---|
 | See how the Endpoints are doing | plumb opens on the **Endpoint health board** (when `plumb.yaml` has a `board:` section): Requests, 5xx and 4xx share, p50/p95/p99 and a sparkline per Endpoint for the selected Environment, Apps and range. Figures over the team's thresholds are red. Click a column header to sort; the sort is in the link. **Bytes scanned** covers both of the board's queries. On production over more than the default range it waits for **Run board**. |
 | Drill into an Endpoint | On the board, click the Endpoint to open its entries in a new tab, or **N failing →** to collect its 5xx Requests and open their logs as a Request Set. **Write a query instead** swaps the board for an empty query. |
-| See how one customer is doing | Click a Tenant or Integrator value (in results or the **Fields** panel), then **Open Tenant profile**, or type its id into <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> and pick **Profile of Tenant …**. A new tab shows its Requests over time, 5xx and 4xx rates, top Endpoints by volume and by errors, the Integrators calling on its behalf (or the Tenants an Integrator acts for) and its recent exceptions by class. Every figure opens its entries in a new tab; **Failing Requests** opens its 5xx Requests as a Request Set. |
+| See how one customer is doing | Click a value of a profiled field, such as an Account or API key (in results or the **Fields** panel), then **Open Account profile**, or type its id into <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> and pick **Profile of Account …**. A new tab shows its Requests over time, 5xx and 4xx rates, top Endpoints by volume and by errors, the values of the other profiled fields seen with it (an Account's API keys, an API key's Accounts) and its recent errors by type. Every figure opens its entries in a new tab; **Failing Requests** opens its 5xx Requests as a Request Set. |
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
 | Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. A team config from a git repository is shown read-only. |
@@ -98,18 +98,18 @@ make build         # → bin/plumb (UI embedded)
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
 | See which values are common | The **Fields** panel left of a table of entries counts the top values of the Log Source, the Canonical Fields and the level among the loaded rows (bars show the share, **N more** lists the rest, *missing* counts rows without the field). Click a value for **Filter** / **Exclude**; add any JSON path at the bottom. Counts cover only the loaded rows, never an extra query; plumb says so when the row limit cut the result. Live Tail has the panel too. Saved Queries that end in `fields` get it as well: Canonical Fields are read from their projected columns, every other column gets its own facet, and the Log Source shows when the query reads just one. |
 | Go from a count to the entries | Click a row of an aggregated result, then **Show entries for this row**. |
-| See what the logs keep saying | **Group by pattern** (results toolbar, on a step that lists entries) clusters similar lines into Message Patterns, most frequent first, with their share and severity; the variable parts are highlighted. The picker next to it chooses the field (`@message`, or the Laravel `message` for Application logs); *Group by pattern of this field* on a value does the same for any field. **Show entries** on a pattern lists the entries that match it. |
+| See what the logs keep saying | **Group by pattern** (results toolbar, on a step that lists entries) clusters similar lines into Message Patterns, most frequent first, with their share and severity; the variable parts are highlighted. The picker next to it chooses the field (`@message`, or a Log Source's message column, such as `message` for Application logs); *Group by pattern of this field* on a value does the same for any field. **Show entries** on a pattern lists the entries that match it. |
 | See what's new or changed | On a grouped or pattern step, **Compare with** (results toolbar) runs the same query over a **Baseline**: the previous period, the same time yesterday or last week, a custom range, or another Environment. Grouped rows show now, baseline, Δ and Δ% per figure, with rows marked **new** or **gone**, biggest change first (click any header to sort); patterns are matched on their text; a time series gets the Baseline drawn dashed over it. The Baseline is a second billed query, so it only runs once you pick one, shows its own bytes scanned and asks first on long production ranges. It's part of the step, so the link keeps it. Raw entries can't be compared: group them first. |
 | Follow a declared path | Click a value in a column that has a follow-up, then pick **↳ …**. A *Request Set* follow-up first collects the matching Requests, then opens their logs from every source. |
 | Go back up | Click a breadcrumb in the Trail. Results are cached, so this is instant. |
 | Close a step | Middle-click its breadcrumb, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>W</kbd> to close the current one and go back to the previous step. Closing a tab's last step closes the tab. |
 | Work on several queries | Each Saved Query you click opens in its own **tab** above the Trail, so the one you were on keeps its steps. Click a tab to switch back, **✕** or middle-click to close it. Opening something from *History* or *Trails* also opens a tab. Each tab keeps its own Environment, Apps and time range, and the tabs are remembered in this browser. |
-| Jump anywhere | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> (or **Search** in the header) opens the command palette. Type to find Saved Queries, saved Trails, History, the board and the Jobs explorer. Paste a value to look it up: a UUID opens that Request's Timeline (or a Job's entries), a number a Tenant or Status, other values any Canonical Field that can hold them. Each opens in a new tab over the current Environment, Apps and time range. |
+| Jump anywhere | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> (or **Search** in the header) opens the command palette. Type to find Saved Queries, saved Trails, History, the board and the Jobs explorer. Paste a value to look it up: a UUID opens that Request's Timeline (or a Job's entries), a number an Account or Status, other values any Canonical Field that can hold them. Each opens in a new tab over the current Environment, Apps and time range. |
 | Start over | **+** (right of the tabs) opens a new tab on the board (or an empty ad-hoc query when there is no board). It keeps the Environment, Apps and time range. |
 | Zoom in on time | Drag across the histogram or a time-series chart. |
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
 | Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a row to see the whole entry. Click a value (in the table, the entry or the **Fields** panel) for **Show only this value** / **Hide this value**: local filters that narrow the buffered and incoming entries at once, without restarting the stream or starting a new billed session. They show as chips (✕ brings the entries back), and the Log Source picker is one of them. **Apply to query…** turns them into Trail filters, which restarts Live Tail; so does the menu's Filter / Exclude. |
-| Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
+| Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{account}}` → the Account Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
 | Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your team config folder. Commit it and open a PR; plumb never commits. It's off when the team config comes from a git repository. |
 | See one Request over time | Click a request id, then **Open timeline of this Request**. The Timeline draws the HTTP part, each queued Job (failed attempts red, retries on the same row, jobs with no finish hatched) and a mark for every entry, in lanes per Log Source and Job. It looks from 5 minutes before the entry to 6 hours after; **Widen to 24h** looks further. Hover for details; click a mark to select the entry in the table below. |
 | Compare many Requests | A Request Set follow-up (or the **Table / Timeline** switch on it) stacks its Requests, one row each, lined up on their own start (**Clock** shows wall-clock time instead). Sort by total, HTTP time, Jobs or errors; click a Request to open its own Timeline. ⚠ marks Requests the row limit may have cut off. |
@@ -122,19 +122,19 @@ Shortcuts: <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> opens the command palet
 ### Writing Saved Queries
 
 ```yaml
-name: Tenant activity
-description: Requests and server errors over time for one Tenant.
-tags: [tenants]
-sources: [usage]                 # Log Sources this query reads (omit for all)
+name: Account activity
+description: Requests and server errors over time for one Account.
+tags: [accounts]
+sources: [gateway]               # Log Sources this query reads (omit for all)
 params:
-  - name: tenant
-    field: tenant                # a Canonical Field: {{tenant}} becomes a full condition across sources
+  - name: account
+    field: account               # a Canonical Field: {{account}} becomes a full condition across sources
     required: true
   - name: min_status
     type: int                    # a plain typed literal
     default: "500"
 query: |
-  filter {{tenant}} and status >= {{min_status}}
+  filter {{account}} and status >= {{min_status}}
   | stats count(*) as requests by bin(5m)
 followUps:                       # declared Drill-downs offered on result values
   - on: route
@@ -143,7 +143,7 @@ followUps:                       # declared Drill-downs offered on result values
     requestSet: true             # collect the Requests behind the row, then open the target on them
 ```
 
-`view: timeline` opens the query as a Request Timeline (see below); include `@log` in its `fields` so Requests that cross Apps show which App wrote what. `view: jobs` opens the Jobs explorer over the entries its `filter` commands select (for example the Jobs of one Tenant).
+`view: timeline` opens the query as a Request Timeline (see below); include `@log` in its `fields` so Requests that cross Apps show which App wrote what. `view: jobs` opens the Jobs explorer over the entries its `filter` commands select (for example the Jobs of one Account).
 
 ### Request Timeline
 
@@ -153,12 +153,12 @@ The `timeline:` section of `plumb.yaml` tells the Timeline where the HTTP durati
 timeline:
   request:                       # the entry written when the response is sent
     source: access
-    duration: { path: duration, unit: s }   # s or ms
+    duration: { path: request_time, unit: s }   # s or ms
   jobs:
-    id: context.job_uuid         # same across retries
-    name: context.job
-    start: { equals: { message: job.processing } }   # Log Source match syntax
-    end: { equals: { message: job.processed } }
+    id: job.id                   # same across retries
+    name: job.name
+    start: { equals: { message: job.started } }   # Log Source match syntax
+    end: { equals: { message: job.completed } }
     failed: { equals: { message: job.failed } }
     stuckAfter: 15m              # Jobs explorer: an attempt with no finish after this is stuck (default 15m)
 ```
@@ -172,8 +172,8 @@ The `board:` section of `plumb.yaml` sets up the board plumb opens on ([ADR 0006
 ```yaml
 board:
   name: Endpoint health            # optional
-  source: usage                    # Log Source with one entry per Request
-  latency: { path: Latency, unit: ms }   # s or ms
+  source: gateway                  # Log Source with one entry per Request
+  latency: { path: responseLatency, unit: ms }   # s or ms
   trend: true                      # sparklines: one more query, scanning the same bytes again
   failing: request-set-logs        # Saved Query opened on an Endpoint's failing Requests (Request Set)
   minRequests: 10                  # fewer Requests: never flagged
@@ -187,14 +187,14 @@ board:
 
 The Environment, Apps and time range are never written into a query: plumb supplies them from the context.
 
-### Tenant and Integrator profiles
+### Profiles
 
-A profile ([D55](docs/DECISIONS.md)) needs no config when there is a board and Canonical Fields named `tenant` and/or `integrator` with a path in the board's source: it reads that source, and opens the board's `failing` Saved Query on failing Requests. Recent exceptions come from every Log Source where both the profiled field and `exception_class` have a path. A profile runs three queries in parallel (figures, trend, exceptions); on production over more than the default range it waits for **Run profile**. Add a `profiles:` section only without a board, or to profile other fields:
+A profile ([D55](docs/DECISIONS.md)) sums up one value of a Canonical Field, such as a customer account or an API key. List the fields to profile in a `profiles:` section; with a board, the source and the failing Saved Query default to the board's. Recent errors come from every Log Source where both the profiled field and `exception_class` have a path. A profile runs three queries in parallel (figures, trend, errors); on production over more than the default range it waits for **Run profile**.
 
 ```yaml
 profiles:
-  source: usage                    # Log Source with one entry per Request; default: board.source
-  fields: [tenant, integrator]     # Canonical Fields with a profile; default: tenant and integrator
+  source: gateway                  # Log Source with one entry per Request; default: board.source
+  fields: [account, api_key]       # Canonical Fields with a profile (required)
   failing: request-set-logs        # Saved Query opened on the failing Requests; default: board.failing
 ```
 

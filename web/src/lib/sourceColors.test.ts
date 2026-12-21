@@ -6,15 +6,15 @@ const classes = (sources: { name: string }[]) => sources.map((s) => sourceColorC
 
 describe('sourceColorClass', () => {
   it('gives each Log Source its own palette color', () => {
-    const sources = named('access', 'usage', 'application', 'jobs', 'audit');
+    const sources = named('access', 'gateway', 'application', 'jobs', 'audit');
     const got = classes(sources);
     expect(new Set(got).size).toBe(sources.length);
     for (const c of got) expect(c).toMatch(/^src-c[1-8]$/);
   });
 
   it('keeps a color when a source is added or the list is reordered', () => {
-    const before = named('access', 'usage', 'application');
-    const after = named('jobs', 'access', 'application', 'usage');
+    const before = named('access', 'gateway', 'application');
+    const after = named('jobs', 'access', 'application', 'gateway');
     for (const { name } of before) {
       expect(sourceColorClass(after, name)).toBe(sourceColorClass(before, name));
     }

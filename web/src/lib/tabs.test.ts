@@ -94,7 +94,7 @@ describe('tabFor', () => {
 describe('tabLabel', () => {
   it('names a tab after the step its Trail started from', () => {
     const t = singleTab(trail('Server errors'));
-    const drilled = withActiveTrail(t, push(activeTab(t).trail, { ...adHocStep(), label: 'by Tenant' }));
+    const drilled = withActiveTrail(t, push(activeTab(t).trail, { ...adHocStep(), label: 'by Account' }));
     expect(tabLabel(activeTab(drilled))).toBe('Server errors');
   });
 });

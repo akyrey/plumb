@@ -35,7 +35,7 @@ type Config struct {
 	Timeline        Timeline                       `yaml:"timeline"`
 	// Board is the Endpoint health board; nil when the team has none.
 	Board *Board `yaml:"board"`
-	// Profiles configures Tenant / Integrator profiles; see EffectiveProfiles.
+	// Profiles configures profiles of Canonical Field values; see EffectiveProfiles.
 	Profiles *Profiles `yaml:"profiles"`
 
 	// Queries are loaded from queries/*.yaml, keyed by file name (ID).

@@ -42,7 +42,7 @@ Design: [ADR 0004](adr/0004-request-timeline-is-a-view.md). Agreed in a design s
 - Tests are table-driven, in `config_test.go`.
 
 ### 2. Demo data and example config
-- The demo writes `job.processing` / `job.processed` / `job.failed` with `context.job_uuid`, and the job writes a line of its own while it runs.
+- The demo writes `job.started` / `job.completed` / `job.failed` with `job.id`, and the job writes a line of its own while it runs.
 - Some jobs are retried.
 - One job never finishes.
 - Some Requests call a second App with the same request id.

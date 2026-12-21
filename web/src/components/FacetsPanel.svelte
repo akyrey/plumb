@@ -83,7 +83,7 @@
       </section>
     {/each}
     <form class="add" onsubmit={addPath}>
-      <input class="mono" placeholder="Add a field path, e.g. extra.job" aria-label="Field path to add as a facet" bind:value={newPath} data-testid="facet-add" />
+      <input class="mono" placeholder="Add a field path, e.g. ctx.job" aria-label="Field path to add as a facet" bind:value={newPath} data-testid="facet-add" />
       <button type="submit" disabled={!newPath.trim()}>Add</button>
     </form>
   </aside>

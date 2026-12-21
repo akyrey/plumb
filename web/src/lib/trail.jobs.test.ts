@@ -19,8 +19,8 @@ describe('Jobs steps', () => {
   });
 
   it('opens a Saved Query with view: jobs as a Jobs step over its filters', () => {
-    const q: SavedQuery = { id: 'tenant-jobs', name: 'Jobs of a Tenant', view: 'jobs', query: 'filter extra.tenantId = 35' };
-    expect(stepFromSaved(q)).toMatchObject({ mode: 'jobs', limit: INSIGHTS_ROW_LIMIT, text: 'filter extra.tenantId = 35' });
+    const q: SavedQuery = { id: 'account-jobs', name: 'Jobs of an Account', view: 'jobs', query: 'filter ctx.account_id = 35' };
+    expect(stepFromSaved(q)).toMatchObject({ mode: 'jobs', limit: INSIGHTS_ROW_LIMIT, text: 'filter ctx.account_id = 35' });
     expect(stepFromSaved(q).view).toBeUndefined();
   });
 

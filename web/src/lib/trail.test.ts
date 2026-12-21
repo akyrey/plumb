@@ -32,14 +32,14 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: { prefix: { logger: 'http.log.access' } } },
-    { name: 'usage', match: { equals: { type: 'api_usage' } } },
+    { name: 'gateway', match: { equals: { type: 'api_gateway' } } },
     { name: 'application', match: { present: ['level_name'] } },
   ],
   canonicalFields: {
-    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', usage: 'requestId', application: 'extra.request_id' } },
-    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId', application: 'extra.tenantId' } },
-    http_method: { type: 'string', paths: { access: 'request.method', usage: 'method' } },
-    route: { type: 'string', paths: { usage: 'route' } },
+    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', gateway: 'requestId', application: 'ctx.request_id' } },
+    account: { type: 'int', label: 'Account', paths: { gateway: 'accountId', application: 'ctx.account_id' } },
+    http_method: { type: 'string', paths: { access: 'request.method', gateway: 'method' } },
+    route: { type: 'string', paths: { gateway: 'route' } },
     endpoint: { type: 'string', composite: ['http_method', 'route'] },
   },
   guardrails: { defaultRangeMs: 3600000, confirmRangeOverMs: 604800000, requestSetCap: 200 },
@@ -50,7 +50,7 @@ const cfg: ConfigSummary = {
 const errorsByEndpoint: SavedQuery = {
   id: 'server-errors-by-endpoint',
   name: 'Server errors by endpoint',
-  sources: ['usage'],
+  sources: ['gateway'],
   query: 'filter status >= 500\n| stats count(*) as errors by method, route\n| sort errors desc',
 };
 
@@ -59,7 +59,7 @@ const ctx = { env: 'production', apps: [], range: { kind: 'relative' as const, m
 describe('closeStep', () => {
   const three = () => {
     let t = newTrail(ctx, adHocStep());
-    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    t = addFilter(t, cfg, { field: 'account', op: 'eq', values: ['35'] });
     return addFilter(t, cfg, { field: 'route', op: 'eq', values: ['a'] });
   };
 
@@ -105,29 +105,29 @@ describe('closeStep', () => {
 describe('trail navigation', () => {
   it('pushes steps after the cursor and drops the forward history', () => {
     let t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
-    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    t = addFilter(t, cfg, { field: 'account', op: 'eq', values: ['35'] });
     t = addFilter(t, cfg, { field: 'route', op: 'eq', values: ['a'] });
     expect(t.steps).toHaveLength(3);
     t = goTo(t, 0);
-    t = addFilter(t, cfg, { field: 'tenant', op: 'neq', values: ['1'] });
+    t = addFilter(t, cfg, { field: 'account', op: 'neq', values: ['1'] });
     expect(t.steps).toHaveLength(2);
-    expect(current(t).label).toBe('Tenant ≠ 1');
+    expect(current(t).label).toBe('Account ≠ 1');
     expect(goTo(t, 9)).toBe(t);
   });
 
   it('removes a filter as a new step', () => {
     let t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
-    t = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    t = addFilter(t, cfg, { field: 'account', op: 'eq', values: ['35'] });
     t = removeFilter(t, cfg, 0);
     expect(current(t).filters).toEqual([]);
-    expect(current(t).label).toBe('without Tenant = 35');
+    expect(current(t).label).toBe('without Account = 35');
     expect(removeFilter(t, cfg, 5)).toBe(t);
   });
 
   it('keeps the original trail unchanged (immutability)', () => {
     const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
     const before = JSON.stringify(t);
-    addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    addFilter(t, cfg, { field: 'account', op: 'eq', values: ['35'] });
     withContext(t, { env: 'staging' });
     expect(JSON.stringify(t)).toBe(before);
   });
@@ -135,9 +135,9 @@ describe('trail navigation', () => {
 
 describe('fields', () => {
   it('maps a raw path to its Canonical Field when it belongs to an active source', () => {
-    expect(canonicalFor(cfg, 'extra.request_id', [])).toBe('request_id');
-    expect(canonicalFor(cfg, 'extra.request_id', ['usage'])).toBeUndefined();
-    expect(filterFor(cfg, 'TenantId', '35', 'eq', ['usage'])).toEqual({ field: 'tenant', op: 'eq', values: ['35'] });
+    expect(canonicalFor(cfg, 'ctx.request_id', [])).toBe('request_id');
+    expect(canonicalFor(cfg, 'ctx.request_id', ['gateway'])).toBeUndefined();
+    expect(filterFor(cfg, 'accountId', '35', 'eq', ['gateway'])).toEqual({ field: 'account', op: 'eq', values: ['35'] });
     expect(filterFor(cfg, 'status', '500', 'neq', [])).toEqual({ field: 'status', raw: true, op: 'neq', values: ['500'] });
   });
 });
@@ -145,14 +145,14 @@ describe('fields', () => {
 describe('drill-down from aggregated rows', () => {
   it('turns group-by columns into filters and lists entries', () => {
     const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
-    const row = { method: 'POST', route: 'api.v1.cart.items.store', errors: '12' };
+    const row = { method: 'POST', route: 'cart.items.store', errors: '12' };
     expect(rowFilters(cfg, current(t), row)).toEqual([
       { field: 'http_method', op: 'eq', values: ['POST'] },
-      { field: 'route', op: 'eq', values: ['api.v1.cart.items.store'] },
+      { field: 'route', op: 'eq', values: ['cart.items.store'] },
     ]);
     const next = current(showEntries(t, cfg, row));
     expect(next.mode).toBe('entries');
-    expect(next.label).toBe('POST · api.v1.cart.items.store → entries');
+    expect(next.label).toBe('POST · cart.items.store → entries');
   });
 
   it('skips bin columns', () => {
@@ -166,20 +166,20 @@ describe('group by', () => {
     const t = newTrail(ctx, { ...adHocStep('filter status >= 500\n| sort @timestamp desc'), sources: [] });
     const s = current(groupBy(t, cfg, 'request_id', false));
     expect(s.text).toBe(
-      'filter status >= 500\n| fields coalesce(`resp_headers.X-Request-Id.0`, requestId, extra.request_id) as request_id\n| stats count(*) as count by request_id\n| sort count desc',
+      'filter status >= 500\n| fields coalesce(`resp_headers.X-Request-Id.0`, requestId, ctx.request_id) as request_id\n| stats count(*) as count by request_id\n| sort count desc',
     );
   });
 
   it('groups a composite field by its parts', () => {
-    const t = newTrail(ctx, { ...adHocStep(''), sources: ['usage'] });
+    const t = newTrail(ctx, { ...adHocStep(''), sources: ['gateway'] });
     const s = current(groupBy(t, cfg, 'endpoint', false));
     expect(s.text).toBe('fields method as http_method, route as route\n| stats count(*) as count by http_method, route\n| sort count desc');
   });
 
   it('groups a raw path, keeping the query filters before stats', () => {
     const t = newTrail(ctx, stepFromSaved(errorsByEndpoint));
-    const s = current(groupBy(t, cfg, 'ClientId', true));
-    expect(s.text).toBe('filter status >= 500\n| stats count(*) as count by ClientId\n| sort count desc');
+    const s = current(groupBy(t, cfg, 'apiKeyId', true));
+    expect(s.text).toBe('filter status >= 500\n| stats count(*) as count by apiKeyId\n| sort count desc');
     expect(entriesPrefix({ ...s, text: 'filter a = "x|y" | parse @message "*" as z | sort b' })).toBe('filter a = "x|y"\n| parse @message "*" as z\n| ');
   });
 });
@@ -224,9 +224,9 @@ describe('URL encoding', () => {
 
 describe('review fixes', () => {
   it('turns an empty group value into an "is empty" filter', () => {
-    const s = { ...adHocStep('stats count(*) by ClientId, route'), sources: ['usage'] };
-    expect(rowFilters(cfg, s, { ClientId: '', route: 'r', 'count(*)': '9' })).toEqual([
-      { field: 'ClientId', raw: true, op: 'absent', values: [] },
+    const s = { ...adHocStep('stats count(*) by apiKeyId, route'), sources: ['gateway'] };
+    expect(rowFilters(cfg, s, { apiKeyId: '', route: 'r', 'count(*)': '9' })).toEqual([
+      { field: 'apiKeyId', raw: true, op: 'absent', values: [] },
       { field: 'route', op: 'eq', values: ['r'] },
     ]);
   });
@@ -287,7 +287,7 @@ describe('Compare (D54)', () => {
 
   it('does not carry over to the next Drill-down step, so the baseline never runs unasked', () => {
     const t = setCompare(grouped(), { kind: 'previous' });
-    const next = addFilter(t, cfg, { field: 'tenant', op: 'eq', values: ['35'] });
+    const next = addFilter(t, cfg, { field: 'account', op: 'eq', values: ['35'] });
     expect(current(next).compare).toBeUndefined();
     expect(next.steps[0].compare).toEqual({ kind: 'previous' });
   });

@@ -7,13 +7,13 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: {} },
-    { name: 'usage', match: {} },
+    { name: 'gateway', match: {} },
     { name: 'application', match: {} },
   ],
   canonicalFields: {
-    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId', application: 'extra.tenantId' } },
-    http_method: { type: 'string', paths: { access: 'request.method', usage: 'method' } },
-    route: { type: 'string', paths: { usage: 'route' } },
+    account: { type: 'int', label: 'Account', paths: { gateway: 'accountId', application: 'ctx.account_id' } },
+    http_method: { type: 'string', paths: { access: 'request.method', gateway: 'method' } },
+    route: { type: 'string', paths: { gateway: 'route' } },
     endpoint: { type: 'string', label: 'Endpoint', composite: ['http_method', 'route'] },
   },
   guardrails: { defaultRangeMs: 3600000, confirmRangeOverMs: 0, requestSetCap: 200 },
@@ -25,39 +25,39 @@ const ctx = { env: 'staging', apps: [], range: { kind: 'relative' as const, ms: 
 
 describe('canonicalOf', () => {
   it('maps a raw path to its Canonical Field, or takes a Canonical Field by name', () => {
-    expect(canonicalOf(cfg, 'TenantId', [])).toBe('tenant');
+    expect(canonicalOf(cfg, 'accountId', [])).toBe('account');
     expect(canonicalOf(cfg, 'endpoint', [])).toBe('endpoint');
-    expect(canonicalOf(cfg, 'extra.clientId', [])).toBeUndefined();
+    expect(canonicalOf(cfg, 'ctx.api_key_id', [])).toBeUndefined();
   });
 
   it('lets a facet filter on a composite Canonical Field by name', () => {
-    expect(filterFor(cfg, 'endpoint', 'GET api.v1.orders.index', 'eq', [])).toEqual({
+    expect(filterFor(cfg, 'endpoint', 'GET orders.index', 'eq', [])).toEqual({
       field: 'endpoint',
       op: 'eq',
-      values: ['GET api.v1.orders.index'],
+      values: ['GET orders.index'],
     });
   });
 });
 
 describe('narrowSources', () => {
   it('keeps only one Log Source as a new step', () => {
-    const t = narrowSources(newTrail(ctx, adHocStep()), cfg, 'usage', 'eq');
+    const t = narrowSources(newTrail(ctx, adHocStep()), cfg, 'gateway', 'eq');
     expect(t.steps).toHaveLength(2);
-    expect(current(t).sources).toEqual(['usage']);
-    expect(current(t).label).toBe('Log Source = usage');
+    expect(current(t).sources).toEqual(['gateway']);
+    expect(current(t).label).toBe('Log Source = gateway');
   });
 
   it('excludes one Log Source from those selected, or from all when none is', () => {
     const all = narrowSources(newTrail(ctx, adHocStep()), cfg, 'access', 'neq');
-    expect(current(all).sources).toEqual(['usage', 'application']);
+    expect(current(all).sources).toEqual(['gateway', 'application']);
     expect(current(all).label).toBe('Log Source ≠ access');
-    const some = narrowSources(newTrail(ctx, { ...adHocStep(), sources: ['access', 'usage'] }), cfg, 'access', 'neq');
-    expect(current(some).sources).toEqual(['usage']);
+    const some = narrowSources(newTrail(ctx, { ...adHocStep(), sources: ['access', 'gateway'] }), cfg, 'access', 'neq');
+    expect(current(some).sources).toEqual(['gateway']);
   });
 
   it('changes nothing for a source that is not configured or would leave none', () => {
-    const t = newTrail(ctx, { ...adHocStep(), sources: ['usage'] });
+    const t = newTrail(ctx, { ...adHocStep(), sources: ['gateway'] });
     expect(narrowSources(t, cfg, 'other', 'eq')).toBe(t);
-    expect(narrowSources(t, cfg, 'usage', 'neq')).toBe(t);
+    expect(narrowSources(t, cfg, 'gateway', 'neq')).toBe(t);
   });
 });

@@ -1,6 +1,6 @@
 # Glossary
 
-**App**: One of the team's Laravel APIs whose logs are monitored. Each App writes its own log stream per Environment.
+**App**: One of the team's services whose logs are monitored. Each App writes its own log stream per Environment.
 
 **Environment**: A deployment stage of the Apps, such as staging or production. All Environments live in the same AWS account and region and are told apart only by the names of their log groups.
 
@@ -12,21 +12,17 @@
 
 **Log Entry**: One structured (JSON) record written by an App, such as a request, an error or a job event.
 
-**Tenant**: The customer business whose data an API request or job acts on.
+**Request**: One inbound API call together with all the work it causes, including the Jobs it starts. Every Log Entry it produces shares the same request id.
 
-**Integrator**: An API client, identified by its client id, that calls the APIs, possibly on behalf of several Tenants.
+**Canonical Field**: A team-wide name for one piece of information, such as request id or account, that may be stored under a different key in each kind of Log Entry. Pivots and query parameters always use Canonical Fields.
 
-**Request**: One inbound API call together with all the work it causes, including queued jobs. Every Log Entry it produces shares the same request id.
+**User**: The end user authenticated through SSO on whose behalf a Request runs. Not to be confused with the API client (an API key, say) that makes the call.
 
-**Canonical Field**: A team-wide name for one piece of information, such as request id or tenant, that may be stored under a different key in each kind of Log Entry. Pivots and query parameters always use Canonical Fields.
+**Log Source**: Which producer wrote a Log Entry, as the team config declares them; for example _Access_ (the web server's record of each HTTP request), _Gateway_ (the API gateway's record of each Request) or _Application_ (the services' own logs). _Avoid_: log kind, log type.
 
-**User**: The end user authenticated through SSO on whose behalf a Request runs. Not to be confused with the Integrator, which is the calling client.
+**Execution Context**: Where Application code was running when it wrote an entry: _WEB_ (serving an HTTP request) or _TASK_ (a background Job). _Avoid_: kind, which is only a raw field name.
 
-**Log Source**: Which producer wrote a Log Entry: _Access_ (the web server's record of each HTTP request), _Usage_ (a per-request metrics record) or _Application_ (Laravel's own logs). _Avoid_: log kind, log type.
-
-**Execution Context**: Where Application code was running when it wrote an entry: _WEB_ (serving an HTTP request) or _TASK_ (a queued job). _Avoid_: kind, which is only the raw field name.
-
-**Endpoint**: An API operation, identified by HTTP method plus route name (for example `GET api.v1.categories.index`). It never refers to a raw URL path.
+**Endpoint**: An API operation, identified by HTTP method plus route name (for example `GET /v1/categories`). It never refers to a raw URL path.
 
 **Request Set**: A bounded collection of Requests picked out by one Drill-down step, such as the Requests to one Endpoint that failed. The next step uses it to look at those Requests' Log Entries from any Log Source.
 
@@ -34,13 +30,13 @@
 
 **Drill-down**: Going from a broader query to a narrower one by acting on a value in the results, for example from errors per endpoint to the errors of one endpoint.
 
-**Pivot**: The field a Drill-down narrows on, such as endpoint, request, user, tenant or exception class.
+**Pivot**: The field a Drill-down narrows on, such as endpoint, request, user, account or error type.
 
 **Trail**: The ordered chain of Drill-down steps taken in one investigation. The user can go back to any earlier step without losing its context.
 
 **Live Tail**: Watching new Log Entries as they arrive, instead of querying past ones.
 
-**Job**: One queued unit of work a Request started, identified by its job id (a UUID that stays the same across retries). A Job can have several attempts, each with a start and, unless it was killed or is still running, a finish or a failure. _Avoid_: task (TASK is the Execution Context Jobs run in).
+**Job**: One background unit of work a Request started, identified by its job id (a UUID that stays the same across retries). A Job can have several attempts, each with a start and, unless it was killed or is still running, a finish or a failure. _Avoid_: task (TASK is the Execution Context Jobs run in).
 
 **Request Timeline**: A visual view of one or more Requests over time: the HTTP part, its Jobs and their attempts, and a mark for every Log Entry. One Request is shown as lanes (per Log Source, Execution Context and Job); a Request Set as stacked rows, one per Request.
 
@@ -52,4 +48,4 @@
 
 **Baseline**: What a step's result is compared against to see what is new or changed: the same query over an earlier time range (the previous period, the same time yesterday or last week, or a custom range) or in another Environment. Running it is a second billed query. _Avoid_: reference, control.
 
-**Profile**: A summary of one Tenant or one Integrator over the selected Environment, Apps and time range: Request volume over time, error rates, top Endpoints, the Integrators calling on the Tenant's behalf (or the Tenants the Integrator acts for) and recent exceptions. It is a Trail step; each figure opens a Drill-down in a new tab. _Avoid_: customer page, dashboard; not an AWS profile (see AWS Session).
+**Profile**: A summary of one value of a profiled Canonical Field (such as one account or one API key) over the selected Environment, Apps and time range: Request volume over time, error rates, top Endpoints, the values of the other profiled fields seen with it and recent errors. The team config lists which fields are profiled. It is a Trail step; each figure opens a Drill-down in a new tab. _Avoid_: customer page, dashboard; not an AWS profile (see AWS Session).

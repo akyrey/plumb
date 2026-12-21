@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -19,13 +20,15 @@ type Event struct {
 var (
 	apps     = []string{"orders-api", "payments-api", "auth-api"}
 	envs     = []string{"staging", "production"}
-	tenants  = []int{1, 7, 12, 35, 48}
-	clients  = []string{"01hzx0demo0client0000000a1", "01hzx0demo0client0000000b2", "01hzx0demo0client0000000c3"}
+	accounts = []int{1, 7, 12, 35, 48}
+	apiKeys  = []string{"k3x9demo01", "k3x9demo02", "k3x9demo03"}
 	userIDs  = []string{"", "u-1001", "u-1002", "u-2040", "u-3333"}
-	routes   = []route{{"GET", "api.v1.categories.index", "/api/v1/categories"}, {"GET", "api.v1.account.show", "/api/v1/account"}, {"POST", "api.v1.cart.items.store", "/api/v1/cart/items"}, {"GET", "api.v1.products.index", "/api/v1/products"}, {"POST", "api.v1.orders.store", "/api/v1/orders"}, {"DELETE", "api.v1.cart.items.destroy", "/api/v1/cart/items/42"}}
-	failures = []string{`Illuminate\Database\QueryException`, `App\Exceptions\PaymentDeclinedException`, `Symfony\Component\HttpKernel\Exception\HttpException`}
+	routes   = []route{{"GET", "/v1/categories", "/v1/categories"}, {"GET", "/v1/account", "/v1/account"}, {"POST", "/v1/cart/items", "/v1/cart/items"}, {"GET", "/v1/products", "/v1/products"}, {"POST", "/v1/orders", "/v1/orders"}, {"DELETE", "/v1/cart/items/{itemId}", "/v1/cart/items/42"}}
+	failures = []string{"QueryTimeoutError", "PaymentDeclinedError", "UpstreamUnavailableError"}
 )
 
+// route is an API Gateway resource: its method, resource path (the route
+// template) and a concrete path a client calls.
 type route struct{ method, name, path string }
 
 // LogGroupName returns the demo log group for env and app.
@@ -84,58 +87,85 @@ type emitter struct {
 	events []Event
 }
 
+// Formats of the timestamps each producer writes into its own entries.
+const (
+	// apiGatewayTime is $context.requestTime (CLF).
+	apiGatewayTime = "02/Jan/2006:15:04:05 -0700"
+)
+
 // add records one entry at offset from the Request's start, stamping it with
-// its own time the way each producer does (Monolog datetime, Caddy ts).
+// its own time the way each producer does (application timestamp, nginx
+// $time_iso8601, API Gateway $context.requestTime).
 func (e *emitter) add(group string, offset time.Duration, v map[string]any) {
 	at := e.t.Add(offset)
 	entry := maps.Clone(v)
-	if _, ok := entry["level_name"]; ok {
-		entry["datetime"] = at.Format(time.RFC3339Nano)
-	} else if _, ok := entry["logger"]; ok {
-		entry["ts"] = float64(at.UnixNano()) / 1e9
+	switch {
+	case entry["logger"] != nil:
+		entry["timestamp"] = at.Format(time.RFC3339Nano)
+	case entry["remote_addr"] != nil:
+		entry["time_iso8601"] = at.Format(time.RFC3339)
+	case entry["resourcePath"] != nil:
+		entry["requestTime"] = at.Format(apiGatewayTime)
 	}
 	e.events = append(e.events, Event{LogGroup: group, Time: at, Message: mustJSON(entry)})
 }
 
-// request generates the access, usage and application entries of one
-// Request, plus its queued Job and its call to a second App, if any.
+// caller is who a Request acts for: the fields every application entry of
+// the Request carries.
+type caller struct {
+	reqID   string
+	account int
+	apiKey  string
+	user    string
+}
+
+// fields are the request-scoped fields of an application entry.
+func (c caller) fields(execContext string) map[string]any {
+	out := map[string]any{"context": execContext}
+	if c.reqID != "" {
+		out["request_id"] = c.reqID
+		out["account_id"] = c.account
+		out["api_key_id"] = c.apiKey
+	}
+	if c.user != "" {
+		out["user_id"] = c.user
+	}
+	return out
+}
+
+// request generates the access, gateway and application entries of one
+// Request, plus its background Jobs and its call to a second App, if any.
 func request(rng *rand.Rand, env, app string, t time.Time) []Event {
 	group := LogGroupName(env, app)
 	rt := routes[rng.IntN(len(routes))]
-	reqID := ulid(rng)
-	tenant := pickTenant(rng.IntN(totalTenantWeight()))
-	clientIdx := rng.IntN(len(clients))
-	if tenant == quietTenant {
-		clientIdx = quietClient
+	account := pickAccount(rng.IntN(totalAccountWeight()))
+	keyIdx := rng.IntN(len(apiKeys))
+	if account == quietAccount {
+		keyIdx = quietKey
 	}
-	client := clients[clientIdx]
-	user := userIDs[rng.IntN(len(userIDs))]
+	who := caller{reqID: ulid(rng), account: account, apiKey: apiKeys[keyIdx], user: userIDs[rng.IntN(len(userIDs))]}
 	prof := profiles[rt.name]
-	status := requestStatus(prof, rng.IntN(permille), tenant, clientIdx, rt.method != "GET")
+	status := requestStatus(prof, rng.IntN(permille), account, keyIdx, rt.method != "GET")
 	latency := prof.latency(rng.Float64())
 	e := &emitter{t: t}
-	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
-	if user != "" {
-		extra["userId"] = user
-	}
-	e.add(group, 0, appLine(env, "DEBUG", fmt.Sprintf("Received request with valid client credentials for client_id: %s. [%s] %s", client, rt.method, rt.path), map[string]any{}, extra))
-	if status >= 500 {
-		cls := failures[rng.IntN(len(failures))]
-		e.add(group, ms(latency*0.8), appLine(env, "ERROR", "Unhandled exception",
-			map[string]any{"exception": map[string]any{"class": cls, "message": "Something went wrong", "code": 0, "file": "/app/src/Order/Services/Checkout.php:88"}}, extra))
+	web := who.fields(webContext)
+	e.add(group, 0, appLine("debug", "http", fmt.Sprintf("%s %s accepted for API key %s", rt.method, rt.path, who.apiKey), web))
+	if status >= serverErrorStatus {
+		e.add(group, ms(latency*0.8), appLine("error", "http", "unhandled error",
+			withField(web, "error", errorField(failures[rng.IntN(len(failures))], "something went wrong"))))
 	} else if rt.method == "POST" {
-		e.add(group, ms(latency*0.5), appLine(env, "DEBUG", "cart.item.added", map[string]any{"cart_item_id": 296000 + rng.IntN(999), "tag_count": 1}, extra))
-		task := withKind(extra, "TASK")
-		queueJob(rng, e, group, env, task, ms(latency+300))
+		e.add(group, ms(latency*0.5), appLine("debug", "cart", "cart item added", withField(web, "cart_item_id", 296000+rng.IntN(999))))
+		task := who.fields(taskContext)
+		queueJob(rng, e, group, task, ms(latency+300))
 		if rng.IntN(2) == 0 {
-			queueJob(rng, e, group, env, task, ms(latency+800))
+			queueJob(rng, e, group, task, ms(latency+800))
 		}
 	}
-	if rt.name == "api.v1.orders.store" && app != "payments-api" {
-		callPayments(rng, e, env, reqID, ms(latency*0.3), extra)
+	if rt.name == "/v1/orders" && app != "payments-api" {
+		callPayments(rng, e, env, who, ms(latency*0.3))
 	}
-	e.add(group, ms(latency), accessLine(env, rt, user, latency, status, reqID, rng))
-	e.add(group, ms(latency+1), usageLine(env, client, tenant, latency, status, reqID, rt, rng))
+	e.add(group, ms(latency), accessLine(rt, who, latency, status, rng))
+	e.add(group, ms(latency+1), gatewayLine(rt, who, latency, status, rng))
 	return e.events
 }
 
@@ -143,40 +173,42 @@ func ms(v float64) time.Duration {
 	return time.Duration(v * float64(time.Millisecond))
 }
 
-var levels = map[string]int{"DEBUG": 100, "INFO": 200, "WARNING": 300, "ERROR": 400}
+// Execution Contexts of application entries: an HTTP request or a background task.
+const (
+	webContext  = "WEB"
+	taskContext = "TASK"
+)
 
-// appLine is a Laravel (Monolog) Application entry.
-func appLine(env, level, message string, context, extra map[string]any) map[string]any {
+// appLine is a structured JSON application entry.
+func appLine(level, logger, message string, fields map[string]any) map[string]any {
+	out := maps.Clone(fields)
+	out["level"] = level
+	out["logger"] = "app." + logger
+	out["message"] = message
+	return out
+}
+
+func errorField(errType, message string) map[string]any {
+	return map[string]any{"type": errType, "message": message}
+}
+
+// accessLine is an nginx access log entry (JSON log_format).
+func accessLine(rt route, who caller, latency float64, status int, rng *rand.Rand) map[string]any {
 	return map[string]any{
-		"message": message, "level": levels[level], "level_name": level, "channel": env,
-		"context": context, "extra": extra,
+		"log_type": "access", "remote_addr": "10.0.0.12", "remote_user": who.user, "request_id": who.reqID,
+		"request_method": rt.method, "request_uri": rt.path + "?include=products", "server_protocol": "HTTP/1.1",
+		"status": status, "body_bytes_sent": 1000 + rng.IntN(60000), "request_time": latency / 1000,
+		"upstream_response_time": latency / 1000, "http_user_agent": "example-client/2.1",
 	}
 }
 
-func withKind(extra map[string]any, kind string) map[string]any {
-	return withField(extra, "kind", kind)
-}
-
-func accessLine(env string, rt route, user string, latency float64, status int, reqID string, rng *rand.Rand) map[string]any {
+// gatewayLine is an Amazon API Gateway access log entry (JSON, $context variables).
+func gatewayLine(rt route, who caller, latency float64, status int, rng *rand.Rand) map[string]any {
 	return map[string]any{
-		"level": "info", "logger": "http.log.access.log0", "msg": "handled request",
-		"request": map[string]any{"remote_ip": "10.0.0.12", "proto": "HTTP/1.1", "method": rt.method, "host": "orders-api." + env + ".example.internal:8080", "uri": rt.path + "?include=products", "headers": map[string]any{"User-Agent": []string{"node"}}},
-		"user_id": user, "duration": latency / 1000, "size": 1000 + rng.IntN(60000), "status": status,
-		"resp_headers": map[string]any{"X-Request-Id": []string{reqID}, "Content-Type": []string{"application/json"}},
-	}
-}
-
-func usageLine(env, client string, tenant int, latency float64, status int, reqID string, rt route, rng *rand.Rand) map[string]any {
-	serverErr, clientErr := 0, 0
-	if status >= 500 {
-		serverErr = 1
-	} else if status >= 400 {
-		clientErr = 1
-	}
-	return map[string]any{
-		"Environment": env, "ClientId": client, "TenantId": fmt.Sprint(tenant), "Requests": 1, "Latency": latency,
-		"ClientErrors": clientErr, "ServerErrors": serverErr, "ResponseBytes": 1000 + rng.IntN(60000),
-		"type": "api_usage", "requestId": reqID, "method": rt.method, "route": rt.name, "status": status, "tenantHeader": nil,
+		"requestId": who.reqID, "ip": "203.0.113.24", "httpMethod": rt.method, "resourcePath": rt.name,
+		"path": rt.path, "protocol": "HTTP/1.1", "status": status, "responseLength": 1000 + rng.IntN(60000),
+		"responseLatency": latency, "integrationLatency": math.Max(latency-2, 0),
+		"apiKeyId": who.apiKey, "accountId": fmt.Sprint(who.account),
 	}
 }
 

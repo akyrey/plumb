@@ -147,7 +147,7 @@ func (c *Compiler) Condition(f Filter, active []string) (string, error) {
 		}
 		lits = append(lits, lit)
 		if field.Type == config.TypeInt {
-			// Some producers write numeric IDs as JSON strings (e.g. TenantId
+			// Some producers write numeric IDs as JSON strings (e.g. accountId
 			// "35"); match both forms (see DECISIONS D6).
 			lits = append(lits, StringLiteral(lit))
 		}

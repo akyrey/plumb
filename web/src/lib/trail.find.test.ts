@@ -4,8 +4,8 @@ import { DEFAULT_ENTRIES_TEXT, TIMELINE_LIMIT, TIMELINE_TEXT, decodeTrail, encod
 
 const cfg = {
   canonicalFields: {
-    request_id: { type: 'string', label: 'Request', paths: { usage: 'requestId' } },
-    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId' } },
+    request_id: { type: 'string', label: 'Request', paths: { gateway: 'requestId' } },
+    account: { type: 'int', label: 'Account', paths: { gateway: 'accountId' } },
   },
   requestIdField: 'request_id',
 } as unknown as ConfigSummary;
@@ -14,9 +14,9 @@ const ctx = { env: 'staging', apps: [], range: { kind: 'relative' as const, ms: 
 
 describe('findStep', () => {
   it('lists the entries of one value from every Log Source, labelled by its filter', () => {
-    const s = findStep(cfg, { field: 'tenant', op: 'eq', values: ['35'] }, false);
-    expect(s).toMatchObject({ label: 'Tenant = 35', text: DEFAULT_ENTRIES_TEXT, sources: [], mode: 'query' });
-    expect(s.filters).toEqual([{ field: 'tenant', op: 'eq', values: ['35'] }]);
+    const s = findStep(cfg, { field: 'account', op: 'eq', values: ['35'] }, false);
+    expect(s).toMatchObject({ label: 'Account = 35', text: DEFAULT_ENTRIES_TEXT, sources: [], mode: 'query' });
+    expect(s.filters).toEqual([{ field: 'account', op: 'eq', values: ['35'] }]);
     expect(s.view).toBeUndefined();
     expect(s.range).toBeUndefined();
   });
@@ -29,7 +29,7 @@ describe('findStep', () => {
   });
 
   it('round-trips through a link', () => {
-    const t = newTrail(ctx, findStep(cfg, { field: 'context.job_uuid', raw: true, op: 'eq', values: ['u-1'] }, false));
+    const t = newTrail(ctx, findStep(cfg, { field: 'context.job_id', raw: true, op: 'eq', values: ['u-1'] }, false));
     expect(decodeTrail(encodeTrail(t))).toEqual(t);
   });
 });

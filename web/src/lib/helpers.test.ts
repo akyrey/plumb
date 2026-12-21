@@ -52,14 +52,14 @@ describe('time', () => {
 
 const cfg = {
   sources: [
-    { name: 'usage', match: {}, defaultColumns: ['route', 'status'] },
+    { name: 'gateway', match: {}, defaultColumns: ['route', 'status'] },
     { name: 'application', match: {}, defaultColumns: ['message', 'status'] },
   ],
 } as unknown as ConfigSummary;
 
 describe('results', () => {
   const rows = prepare([
-    { '@timestamp': 't1', '@message': '{"route":"a","status":500}', '@source': 'usage' },
+    { '@timestamp': 't1', '@message': '{"route":"a","status":500}', '@source': 'gateway' },
     { '@timestamp': 't2', '@message': '{"message":"boom, \\"bad\\""}', '@source': 'application' },
   ]);
   it('builds entry columns from the sources present', () => {
@@ -71,7 +71,7 @@ describe('results', () => {
   it('exports CSV with escaping and JSON with parsed entries', () => {
     const csv = toCSV(rows, ['@timestamp', 'message']);
     expect(csv).toBe('@timestamp,message\nt1,\nt2,"boom, ""bad"""\n');
-    expect(JSON.parse(toJSON(rows))[0]).toEqual({ '@timestamp': 't1', '@source': 'usage', route: 'a', status: 500 });
+    expect(JSON.parse(toJSON(rows))[0]).toEqual({ '@timestamp': 't1', '@source': 'gateway', route: 'a', status: 500 });
   });
   it('lists aggregate columns and formats bytes', () => {
     expect(aggregateColumns([{ a: '1', b: '2' }, { c: '3' }])).toEqual(['a', 'b', 'c']);
@@ -112,12 +112,12 @@ describe('tailRows', () => {
   it('turns Live Tail events into entry rows with Insights-style timestamps', () => {
     const ms = Date.UTC(2026, 11, 11, 23, 23, 13, 574);
     const rows = tailRows([
-      { timestamp: ms, logGroup: '/p/orders', message: '{"status":500,"route":"/x"}', source: 'usage' },
+      { timestamp: ms, logGroup: '/p/orders', message: '{"status":500,"route":"/x"}', source: 'gateway' },
       { timestamp: ms, logGroup: '/p/orders', message: 'plain text' },
     ]);
     expect(insightsTimestamp(ms)).toBe('2026-12-11 23:23:13.574');
     expect(rows[0].raw['@timestamp']).toBe('2026-12-11 23:23:13.574');
-    expect(rows[0].source).toBe('usage');
+    expect(rows[0].source).toBe('gateway');
     expect(rows[0].entry).toEqual({ status: 500, route: '/x' });
     expect(cellValue(rows[0], 'route')).toBe('/x');
     expect(rows[1].source).toBe('');

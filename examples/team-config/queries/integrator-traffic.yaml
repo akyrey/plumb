@@ -1,7 +1,0 @@
-name: Integrator traffic
-description: Requests and errors per Integrator (API client).
-tags: [integrators]
-sources: [usage]
-query: |
-  stats count(*) as requests, sum(ClientErrors) as client_errors, sum(ServerErrors) as server_errors by ClientId
-  | sort requests desc

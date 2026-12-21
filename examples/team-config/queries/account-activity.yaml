@@ -1,0 +1,12 @@
+name: Account activity
+description: Requests and server errors over time for one Account.
+tags: [accounts]
+sources: [gateway]
+params:
+  - name: account
+    label: Account ID
+    field: account
+    required: true
+query: |
+  filter {{account}}
+  | stats count(*) as requests, sum(status >= 500) as server_errors by bin(5m)

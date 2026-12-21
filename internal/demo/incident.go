@@ -10,10 +10,10 @@ import (
 // incident in its last hour that the hour before, the day before and
 // staging don't have, and staging logs a feature flag production never does.
 const (
-	incidentException = `App\Exceptions\InventoryTimeoutException`
-	incidentRoute     = "api.v1.products.index"
+	incidentException = "InventoryTimeoutError"
+	incidentRoute     = "/v1/products"
 	incidentPattern   = "Inventory service timed out after <*> ms"
-	stagingPattern    = "Feature flag checkout_v2 evaluated for tenant <*>"
+	stagingPattern    = "Feature flag checkout_v2 evaluated for account <*>"
 	// incidentRequests failing Requests are spread over incidentWindow.
 	incidentRequests = 24
 	incidentWindow   = 55 * time.Minute
@@ -45,42 +45,40 @@ func differences(now time.Time, days int, seed uint64) []Event {
 }
 
 // incidentRequest is a product listing that timed out waiting for the
-// inventory service: a warning, then an unhandled exception and a 503.
+// inventory service: a warning, then an unhandled error and a 503.
 func incidentRequest(rng *rand.Rand, t time.Time) []Event {
 	app := apps[rng.IntN(len(apps))]
 	group := LogGroupName(incidentEnv, app)
-	rt := route{"GET", incidentRoute, "/api/v1/products"}
-	reqID := ulid(rng)
-	// The incident fails Requests: never the quiet Tenant's, which never fails (D55).
-	failing := incidentTenants()
-	tenant := failing[rng.IntN(len(failing))]
-	client := clients[rng.IntN(len(clients))]
-	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
+	rt := route{"GET", incidentRoute, "/v1/products"}
+	// The incident fails Requests: never the quiet Account's, which never fails (D55).
+	failing := incidentAccounts()
+	who := caller{reqID: ulid(rng), account: failing[rng.IntN(len(failing))], apiKey: apiKeys[rng.IntN(len(apiKeys))]}
+	web := who.fields(webContext)
 	e := &emitter{t: t}
 	waited := timeoutBaseMs + rng.IntN(timeoutJitterMs)
-	e.add(group, ms(incidentLatency*0.9), appLine(incidentEnv, "WARNING", fmt.Sprintf("Inventory service timed out after %d ms", waited), map[string]any{}, extra))
-	e.add(group, ms(incidentLatency*0.95), appLine(incidentEnv, "ERROR", "Unhandled exception",
-		map[string]any{"exception": map[string]any{"class": incidentException, "message": "Inventory service did not answer", "code": 0, "file": "/app/src/Catalog/Inventory/Client.php:52"}}, extra))
-	e.add(group, ms(incidentLatency), accessLine(incidentEnv, rt, "", incidentLatency, incidentStatus, reqID, rng))
-	e.add(group, ms(incidentLatency+1), usageLine(incidentEnv, client, tenant, incidentLatency, incidentStatus, reqID, rt, rng))
+	e.add(group, ms(incidentLatency*0.9), appLine("warn", "inventory", fmt.Sprintf("Inventory service timed out after %d ms", waited), web))
+	e.add(group, ms(incidentLatency*0.95), appLine("error", "http", "unhandled error",
+		withField(web, "error", errorField(incidentException, "inventory service did not answer"))))
+	e.add(group, ms(incidentLatency), accessLine(rt, who, incidentLatency, incidentStatus, rng))
+	e.add(group, ms(incidentLatency+1), gatewayLine(rt, who, incidentLatency, incidentStatus, rng))
 	return e.events
 }
 
 // flagLine is staging's feature flag evaluation, logged outside any Request.
 func flagLine(rng *rand.Rand, t time.Time) Event {
 	app := apps[rng.IntN(len(apps))]
-	tenant := tenants[rng.IntN(len(tenants))]
+	account := accounts[rng.IntN(len(accounts))]
 	e := &emitter{t: t}
-	e.add(LogGroupName(flagEnv, app), 0, appLine(flagEnv, "INFO", fmt.Sprintf("Feature flag checkout_v2 evaluated for tenant %d", tenant), map[string]any{}, map[string]any{"kind": "TASK"}))
+	e.add(LogGroupName(flagEnv, app), 0, appLine("info", "flags", fmt.Sprintf("Feature flag checkout_v2 evaluated for account %d", account), caller{}.fields(taskContext)))
 	return e.events[0]
 }
 
-// incidentTenants are the Tenants an incident Request may act for: all but the quiet one.
-func incidentTenants() []int {
-	out := make([]int, 0, len(tenants))
-	for _, t := range tenants {
-		if t != quietTenant {
-			out = append(out, t)
+// incidentAccounts are the Accounts an incident Request may act for: all but the quiet one.
+func incidentAccounts() []int {
+	out := make([]int, 0, len(accounts))
+	for _, a := range accounts {
+		if a != quietAccount {
+			out = append(out, a)
 		}
 	}
 	return out

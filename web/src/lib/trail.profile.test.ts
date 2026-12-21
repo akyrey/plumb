@@ -12,7 +12,7 @@ describe('profile steps in links', () => {
   });
 
   it('keeps the profile field of a profile step', () => {
-    const step = { ...adHocStep(), mode: 'profile' as const, profile: 'tenant', text: '' };
-    expect(current(decodeTrail(encodeTrail(newTrail(ctx, step)))!)).toMatchObject({ mode: 'profile', profile: 'tenant' });
+    const step = { ...adHocStep(), mode: 'profile' as const, profile: 'account', text: '' };
+    expect(current(decodeTrail(encodeTrail(newTrail(ctx, step)))!)).toMatchObject({ mode: 'profile', profile: 'account' });
   });
 });

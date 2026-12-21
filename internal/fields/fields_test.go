@@ -19,7 +19,7 @@ func loadCfg(t *testing.T) *config.Config {
 
 func TestQuotePath(t *testing.T) {
 	tests := map[string]string{
-		"extra.request_id":            "extra.request_id",
+		"ctx.request_id":              "ctx.request_id",
 		"@timestamp":                  "@timestamp",
 		"resp_headers.X-Request-Id.0": "`resp_headers.X-Request-Id.0`",
 		"weird`name":                  "`weirdname`",
@@ -63,37 +63,37 @@ func TestCondition(t *testing.T) {
 			"canonical across all sources",
 			Filter{Field: "request_id", Op: OpEq, Values: []string{"01ABC"}},
 			nil,
-			"(`resp_headers.X-Request-Id.0` = \"01ABC\" or requestId = \"01ABC\" or extra.request_id = \"01ABC\")",
+			`(request_id = "01ABC" or requestId = "01ABC")`,
 		},
 		{
 			"restricted to active sources",
 			Filter{Field: "request_id", Op: OpEq, Values: []string{"01ABC"}},
 			[]string{"application"},
-			`(extra.request_id = "01ABC")`,
+			`(request_id = "01ABC")`,
 		},
 		{
 			"int matches number or string",
-			Filter{Field: "tenant", Op: OpEq, Values: []string{"35"}},
+			Filter{Field: "account", Op: OpEq, Values: []string{"35"}},
 			nil,
-			`(TenantId = 35 or TenantId = "35" or extra.tenantId = 35 or extra.tenantId = "35")`,
+			`(accountId = 35 or accountId = "35" or account_id = 35 or account_id = "35")`,
 		},
 		{
 			"exclude",
 			Filter{Field: "execution_context", Op: OpNeq, Values: []string{"TASK"}},
 			nil,
-			`not (extra.kind = "TASK")`,
+			`not (context = "TASK")`,
 		},
 		{
 			"in list",
 			Filter{Field: "request_id", Op: OpIn, Values: []string{"a", "b"}},
-			[]string{"usage", "application"},
-			`(requestId in ["a", "b"] or extra.request_id in ["a", "b"])`,
+			[]string{"gateway", "application"},
+			`(requestId in ["a", "b"] or request_id in ["a", "b"])`,
 		},
 		{
 			"composite endpoint",
-			Filter{Field: "endpoint", Op: OpEq, Values: []string{"GET api.v1.categories.index"}},
-			[]string{"usage"},
-			`((method = "GET") and (route = "api.v1.categories.index"))`,
+			Filter{Field: "endpoint", Op: OpEq, Values: []string{"GET /v1/categories"}},
+			[]string{"gateway"},
+			`((httpMethod = "GET") and (resourcePath = "/v1/categories"))`,
 		},
 		{
 			"raw number",
@@ -128,9 +128,9 @@ func TestConditionErrors(t *testing.T) {
 		f    Filter
 		want string
 	}{
-		{"no values", Filter{Field: "tenant", Op: OpEq}, "has no value"},
+		{"no values", Filter{Field: "account", Op: OpEq}, "has no value"},
 		{"unknown field", Filter{Field: "nope", Op: OpEq, Values: []string{"x"}}, "unknown Canonical Field"},
-		{"bad int", Filter{Field: "tenant", Op: OpEq, Values: []string{"x"}}, "not an integer"},
+		{"bad int", Filter{Field: "account", Op: OpEq, Values: []string{"x"}}, "not an integer"},
 		{"composite parts", Filter{Field: "endpoint", Op: OpEq, Values: []string{"GET"}}, "space-separated parts"},
 		{"composite in", Filter{Field: "endpoint", Op: OpIn, Values: []string{"GET a"}}, "only = and !="},
 		{"bad op", Filter{Field: "x", Raw: true, Op: "gt", Values: []string{"1"}}, "unknown operator"},
@@ -151,11 +151,11 @@ func TestConditionErrors(t *testing.T) {
 
 func TestSourceExpression(t *testing.T) {
 	c := NewCompiler(loadCfg(t))
-	got, err := c.SourceExpression([]string{"access", "usage", "application"})
+	got, err := c.SourceExpression([]string{"access", "gateway", "application"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `(logger like /^http\.log\.access/) or (type = "api_usage") or (ispresent(level_name) and ispresent(channel))`
+	want := `(log_type = "access") or (ispresent(resourcePath) and ispresent(responseLatency)) or (logger like /^app\./)`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
@@ -168,16 +168,18 @@ func TestSourceExpression(t *testing.T) {
 }
 
 const (
-	accessSample = `{"level":"info","logger":"http.log.access.log0","msg":"handled request","request":{"method":"GET","uri":"/api/v1/account"},"status":200,"resp_headers":{"X-Request-Id":["01M9KMY7EVZATJZ7JR0M4BBMYH"]}}`
-	usageSample  = `{"type":"api_usage","requestId":"01M9KP5H1QF5MT855T5K33TCSK","method":"GET","route":"api.v1.categories.index","status":200,"TenantId":"35"}`
-	appSample    = `{"message":"Pipe exit","level":100,"level_name":"DEBUG","channel":"staging","extra":{"request_id":"01M9KPNX3G76B01CQKTMYPZV5R","tenantId":1,"kind":"WEB"}}`
+	accessSample  = `{"log_type":"access","remote_addr":"10.0.0.12","request_id":"01M9KMY7EVZATJZ7JR0M4BBMYH","request_method":"GET","request_uri":"/v1/account","status":200,"request_time":0.031}`
+	gatewaySample = `{"requestId":"01M9KP5H1QF5MT855T5K33TCSK","httpMethod":"GET","resourcePath":"/v1/categories","status":200,"responseLatency":31,"accountId":"35"}`
+	appSample     = `{"level":"debug","logger":"app.http","message":"pipe exit","request_id":"01M9KPNX3G76B01CQKTMYPZV5R","account_id":1,"context":"WEB"}`
+	// headersSample has a value inside an array, as some web servers log headers.
+	headersSample = `{"status":200,"request":{"method":"GET"},"resp_headers":{"X-Request-Id":["01M9KMY7EVZATJZ7JR0M4BBMYH"]}}`
 )
 
 func TestClassify(t *testing.T) {
 	cl := NewClassifier(loadCfg(t))
 	tests := map[string]string{
 		accessSample:        "access",
-		usageSample:         "usage",
+		gatewaySample:       "gateway",
 		appSample:           "application",
 		`{"hello":"world"}`: SourceOther,
 		"plain text line":   SourceOther,
@@ -190,7 +192,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestLookupAndStringify(t *testing.T) {
-	entry := ParseMessage(accessSample)
+	entry := ParseMessage(headersSample)
 	v, ok := Lookup(entry, "resp_headers.X-Request-Id.0")
 	if !ok || Stringify(v) != "01M9KMY7EVZATJZ7JR0M4BBMYH" {
 		t.Errorf("array lookup = %v, %v", v, ok)
@@ -230,7 +232,7 @@ func TestIsPlainNumber(t *testing.T) {
 func TestAbsentAndOperatorValidation(t *testing.T) {
 	c := NewCompiler(loadCfg(t))
 	got, err := c.Condition(Filter{Field: "user", Op: OpAbsent}, nil)
-	if err != nil || got != "not (ispresent(user_id) or ispresent(extra.userId))" {
+	if err != nil || got != "not (ispresent(remote_user) or ispresent(user_id))" {
 		t.Errorf("canonical absent = %q, %v", got, err)
 	}
 	got, _ = c.Condition(Filter{Field: "resp_headers.X-Request-Id.0", Raw: true, Op: OpAbsent}, nil)
@@ -240,7 +242,7 @@ func TestAbsentAndOperatorValidation(t *testing.T) {
 	if _, err := c.Condition(Filter{Field: "endpoint", Op: OpAbsent}, nil); err == nil {
 		t.Error("composite absent should fail")
 	}
-	if _, err := c.Condition(Filter{Field: "tenant", Op: "bogus", Values: []string{"1", "2"}}, nil); err == nil {
+	if _, err := c.Condition(Filter{Field: "account", Op: "bogus", Values: []string{"1", "2"}}, nil); err == nil {
 		t.Error("unknown operator must not compile as equality")
 	}
 	if got, _ := c.Condition(Filter{Field: "x", Raw: true, Op: OpEq, Values: []string{"NaN"}}, nil); got != `(x = "NaN")` {

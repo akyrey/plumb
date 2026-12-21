@@ -32,7 +32,7 @@ function normalize(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-/** The Canonical Field a variable name refers to: tenant, tenantId and tenant_id all mean "tenant". */
+/** The Canonical Field a variable name refers to: account, accountId and account_id all mean "account". */
 export function fieldForName(name: string, fields: Record<string, CanonicalField>): string | undefined {
   const candidates = new Set([normalize(name), normalize(name.replace(ID_SUFFIX_RE, ''))]);
   return Object.keys(fields).find((field) => candidates.has(normalize(field)));
