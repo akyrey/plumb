@@ -142,15 +142,9 @@ func writeAtomic(path string, data []byte) error {
 // ApplySettings returns data (a plumb.yaml) with the values of s, keeping
 // every other key and the comments.
 func ApplySettings(data []byte, s Settings) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse plumb.yaml: %w", err)
-	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("plumb.yaml must be a mapping of settings")
+	doc, err := parseDoc(data)
+	if err != nil {
+		return nil, err
 	}
 	root := doc.Content[0]
 
@@ -166,16 +160,53 @@ func ApplySettings(data []byte, s Settings) ([]byte, error) {
 	setOverrides(root, "apps", s.Apps, appFields, dropEmpty)
 	setLogSources(root, s.LogSources)
 
+	return encodeDoc(data, doc)
+}
+
+// WithoutKey returns data (a plumb.yaml) without the top-level key, keeping
+// every other key and the comments. A missing key leaves data as it is.
+func WithoutKey(data []byte, key string) ([]byte, error) {
+	doc, err := parseDoc(data)
+	if err != nil {
+		return nil, err
+	}
+	root := doc.Content[0]
+	i := find(root, key)
+	if i < 0 {
+		return data, nil
+	}
+	// find gives the index of the value; its key sits just before it.
+	root.Content = append(root.Content[:i-1:i-1], root.Content[i+1:]...)
+	return encodeDoc(data, doc)
+}
+
+// parseDoc parses a plumb.yaml into a document whose single child is a mapping.
+func parseDoc(data []byte) (*yaml.Node, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse plumb.yaml: %w", err)
+	}
+	if doc.Kind == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("plumb.yaml must be a mapping of settings")
+	}
+	return &doc, nil
+}
+
+// encodeDoc writes doc back as YAML, with the blank lines of original.
+func encodeDoc(original []byte, doc *yaml.Node) ([]byte, error) {
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
+	if err := enc.Encode(doc); err != nil {
 		return nil, fmt.Errorf("write plumb.yaml: %w", err)
 	}
 	if err := enc.Close(); err != nil {
 		return nil, fmt.Errorf("write plumb.yaml: %w", err)
 	}
-	return restoreBlankLines(data, out.Bytes()), nil
+	return restoreBlankLines(original, out.Bytes()), nil
 }
 
 // topLevelKey returns the key a line at column 0 starts, if any.

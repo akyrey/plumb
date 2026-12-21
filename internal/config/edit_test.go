@@ -385,3 +385,24 @@ func TestSaveMainRejectsRemovingAReferencedLogSource(t *testing.T) {
 		t.Fatalf("err = %v, want unknown Log Source", err)
 	}
 }
+
+func TestWithoutKeyRemovesOnlyThatKey(t *testing.T) {
+	in := []byte("# head\nregion: eu-west-1 # keep\n\nsso:\n  startUrl: https://x\n  region: eu-west-1\n\nlogGroupPattern: \"/{env}/{app}\"\n")
+	out, err := WithoutKey(in, "sso")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(out)
+	if strings.Contains(got, "sso") || strings.Contains(got, "startUrl") {
+		t.Errorf("sso left in:\n%s", got)
+	}
+	for _, want := range []string{"# head", "region: eu-west-1 # keep", `logGroupPattern: "/{env}/{app}"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	same, err := WithoutKey(in, "absent")
+	if err != nil || string(same) != string(in) {
+		t.Errorf("a missing key must leave the file as it is: %v", err)
+	}
+}
