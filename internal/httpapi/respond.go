@@ -20,6 +20,8 @@ const (
 	CodeUnauthorized  = "unauthorized"
 	CodeConfig        = "config"
 	CodeNotConfigured = "not_configured"
+	// CodeReadOnly: the team config cannot be changed from plumb.
+	CodeReadOnly = "read_only"
 )
 
 type errorBody struct {

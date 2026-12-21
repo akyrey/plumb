@@ -207,7 +207,12 @@
       <option value={MAX_LIMIT}>{formatCount(MAX_LIMIT)} rows (max)</option>
     </select>
     <button onclick={toggleCompiled}>{showCompiled ? 'Hide' : 'Show'} generated query</button>
-    <button onclick={() => (saving = true)}>Save as Saved Query…</button>
+    <button
+      onclick={() => (saving = true)}
+      disabled={session.configReadOnly}
+      title={session.configReadOnly ? 'The team config comes from git and is read-only: add Saved Queries in the repository' : undefined}
+      >Save as Saved Query…</button
+    >
     <button class:active={session.tailOpen} onclick={() => (session.tailOpen = !session.tailOpen)} data-testid="tail-toggle"
       >{session.tailOpen ? '■ Stop Live Tail' : '▶ Live Tail'}</button
     >

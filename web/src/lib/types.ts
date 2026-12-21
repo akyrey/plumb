@@ -1,5 +1,7 @@
 // Mirrors of the Go API types (internal/httpapi, internal/config).
 
+import type { ConfigSourceView } from './configSource';
+
 export type FieldType = 'string' | 'int' | 'enum';
 
 export interface Match {
@@ -165,6 +167,8 @@ export interface Bootstrap {
   awsSession?: { id: string; alias: string };
   config: ConfigSummary;
   configError?: string;
+  /** Where the team config comes from; a git source is read-only. */
+  configSource: ConfigSourceView;
   catalog?: Catalog;
   catalogError?: ApiErrorBody;
   favourites: string[];

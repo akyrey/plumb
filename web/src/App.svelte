@@ -30,7 +30,12 @@
     session.init();
     return installShortcuts(
       window,
-      { closeStep: () => session.closeStep(), newQuery: () => session.newQuery(), palette: () => (session.paletteOpen = !!session.trail) },
+      {
+        closeStep: () => session.closeStep(),
+        newQuery: () => session.newQuery(),
+        palette: () => (session.paletteOpen = !!session.trail),
+        configSource: () => session.openTeamConfig('source'),
+      },
       isDesktop(),
     );
   });
@@ -62,6 +67,13 @@
     </div>
   {:else}
     <Header />
+    {#if boot.configSource?.startError}
+      <div class="warn-box banner" data-testid="config-source-error">
+        <strong>The chosen team config could not be loaded, so plumb's own is in use.</strong>
+        <button class="ghost" onclick={() => session.openTeamConfig('source')}>Check team config source</button>
+        <pre class="mono">{boot.configSource.startError}</pre>
+      </div>
+    {/if}
     {#if boot.configError}
       <div class="warn-box banner">
         <strong>Team config has errors, so the last valid version is still in use.</strong>
@@ -121,7 +133,8 @@
         {:else if boot.catalog}
           <div class="err-box">
             No log groups match <code>{boot.config.sources.length ? 'the logGroupPattern' : ''}</code> in this account/region. Check
-            <code>logGroupPattern</code> and <code>region</code> in plumb.yaml.
+            <code>logGroupPattern</code> and <code>region</code> in plumb.yaml, or
+            <button class="link" onclick={() => session.openTeamConfig('source')}>use your team's config</button>.
           </div>
         {/if}
       </main>
@@ -148,4 +161,5 @@
   .side { display: flex; flex-shrink: 0; min-height: 0; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow: auto; }
   .slot { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+  .link { all: unset; color: var(--accent); text-decoration: underline; cursor: pointer; }
 </style>

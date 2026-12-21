@@ -17,6 +17,8 @@ import (
 const desktopPrefsFile = "desktop.json"
 
 type desktopPrefs struct {
+	// ConfigDir is the team config folder picked by versions of plumb that
+	// asked for one at start. It is only read, to become the saved source.
 	ConfigDir string        `json:"configDir,omitempty"`
 	Window    *windowBounds `json:"window,omitempty"`
 }
@@ -57,20 +59,6 @@ func saveDesktopPrefs(path string, p desktopPrefs) error {
 		return fmt.Errorf("write desktop prefs: %w", err)
 	}
 	return nil
-}
-
-// desktopConfigDir picks the team config for the desktop app: --config,
-// then $PLUMB_CONFIG, then the folder chosen last time. Unlike the CLI it
-// never falls back to the working directory, which is / when launched from
-// Finder. An empty result means the user must choose a folder.
-func desktopConfigDir(flagValue string, prefs desktopPrefs) string {
-	if flagValue != "" {
-		return flagValue
-	}
-	if env := os.Getenv(configEnvVar); env != "" {
-		return env
-	}
-	return prefs.ConfigDir
 }
 
 // updateDesktopPrefs rewrites the prefs file with change applied, keeping

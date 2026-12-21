@@ -11,8 +11,8 @@ import (
 	"syscall"
 
 	"github.com/akyrey/plumb/internal/awsx"
-	"github.com/akyrey/plumb/internal/config"
 	"github.com/akyrey/plumb/internal/keychain"
+	"github.com/akyrey/plumb/internal/personal"
 )
 
 var errNoSSO = errors.New("no AWS settings: add an AWS session in the web UI (plumb serve, the ☁ menu in the header), or add an sso section to plumb.yaml (see examples/team-config)")
@@ -21,7 +21,7 @@ var errNoSSO = errors.New("no AWS settings: add an AWS session in the web UI (pl
 // (picked in the UI), otherwise of the sso section of plumb.yaml.
 func sessionFromFlags(ctx context.Context, name string, args []string, noOpen *bool) (*awsx.Session, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	dir := fs.String("config", "", "team config directory (default $PLUMB_CONFIG or .)")
+	dir := fs.String("config", "", "team config directory (default $PLUMB_CONFIG, else the source chosen in the UI)")
 	db := fs.String("db", "", "personal SQLite file (default ~/.config/plumb/plumb.db)")
 	if noOpen != nil {
 		fs.BoolVar(noOpen, "no-open", false, "print the sign-in URL without opening the browser")
@@ -29,15 +29,24 @@ func sessionFromFlags(ctx context.Context, name string, args []string, noOpen *b
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
-	cfg, err := config.Load(configDir(*dir))
+	if _, ok, err := openPinned(*dir); ok && err != nil {
+		return nil, err
+	}
+	dbPath, err := storePath(*db)
 	if err != nil {
 		return nil, err
 	}
-	store, err := openStore(ctx, *db)
+	store, err := personal.Open(ctx, dbPath)
 	if err != nil {
 		return nil, err
 	}
 	defer store.Close()
+	// No pull: signing in needs only the sso section, as last fetched.
+	team, err := openTeamConfig(ctx, newSourceManager(store, dbPath), *dir, "", false)
+	if err != nil {
+		return nil, err
+	}
+	cfg := team.cfg
 	sessions, err := awsx.LoadSessions(ctx, store)
 	if err != nil {
 		return nil, err

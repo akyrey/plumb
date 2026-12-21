@@ -6,6 +6,8 @@
 
 **AWS Session**: A named way of signing in to AWS: an alias plus SSO start URL, account, role and region. Each user keeps their own and picks the one plumb uses; the team's `plumb.yaml` can provide one more. _Avoid_: profile, connection (the code's `awsx.Connection` is the runtime switch, `awsx.Session` the SSO sign-in behind one AWS Session).
 
+**Team Config Source**: Where plumb reads the team config (`plumb.yaml` and the Saved Queries) from: _plumb's own_ folder (started from the example config), a _local folder_ such as a clone of the team's repository, or a _git repository_ plumb clones and pulls itself, which is read-only. Each user picks one in the UI. _Avoid_: config dir, config folder (only one kind of source).
+
 **Log Group**: The CloudWatch container holding the logs of one App in one Environment. Users don't pick Log Groups directly: the tool works them out from the App and the Environment.
 
 **Log Entry**: One structured (JSON) record written by an App, such as a request, an error or a job event.

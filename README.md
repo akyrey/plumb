@@ -56,7 +56,23 @@ make build         # → bin/plumb (UI embedded)
    The permission set needs:
    `logs:DescribeLogGroups`, `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery`, `logs:StartLiveTail`, `sts:GetCallerIdentity`.
 
-2. **Team config.** Clone the team's config repo. To start a new one, copy [`examples/team-config`](examples/team-config):
+2. **Run.**
+
+   ```sh
+   plumb serve
+   ```
+
+   This opens `http://localhost:7878`. The server only listens on localhost and protects its API with a per-run token. The desktop app needs no command at all.
+
+3. **Team config.** plumb starts with its own copy of [`examples/team-config`](examples/team-config) (in `~/.config/plumb/team-config/`, without the example's placeholder `sso` section), which you can edit from **⚙ → Team config…**. To use your team's, open **⚙ → Team config source…** (in the desktop app also *File → Team Config Source…*, <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>O</kbd>) and pick:
+
+   - **plumb's own**: the copy above, edited from the UI.
+   - **Local folder**: a folder with `plumb.yaml`, such as your clone of the team's repository. plumb edits it; you commit.
+   - **Git repository (read-only)**: a repository URL (`git@github.com:acme/plumb-config.git`, `https://…`), with an optional branch and folder inside it. plumb clones it into `~/.config/plumb/repos/`, pulls it at start and on **Pull latest**, and never changes it: the editors and *Save as Saved Query* are turned off, and changes go through the repository. plumb runs your `git`, so SSH keys and credential helpers work as in the terminal; it never prompts for a password, and refuses URLs with a token in them.
+
+   The choice is remembered in your plumb database. If it can't be used at start (the folder is gone, the repository is unreachable and has no clone yet, the config is invalid), plumb falls back to its own copy and says why in a banner. `--config DIR` or `$PLUMB_CONFIG` still pins a folder and overrides the choice.
+
+   A team config looks like this:
 
    ```
    team-config/
@@ -64,15 +80,7 @@ make build         # → bin/plumb (UI embedded)
    └── queries/*.yaml      # Saved Queries, one per file
    ```
 
-   Run `plumb validate --config path/to/team-config` to check it.
-
-3. **Run.**
-
-   ```sh
-   plumb serve --config ~/code/team-config      # or: export PLUMB_CONFIG=~/code/team-config
-   ```
-
-   This opens `http://localhost:7878`. The server only listens on localhost and protects its API with a per-run token.
+   Run `plumb validate --config path/to/team-config` to check one (in CI, say).
 
 ## Using it
 
@@ -83,7 +91,8 @@ make build         # → bin/plumb (UI embedded)
 | See how one customer is doing | Click a Tenant or Integrator value (in results or the **Fields** panel), then **Open Tenant profile**, or type its id into <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> and pick **Profile of Tenant …**. A new tab shows its Requests over time, 5xx and 4xx rates, top Endpoints by volume and by errors, the Integrators calling on its behalf (or the Tenants an Integrator acts for) and its recent exceptions by class. Every figure opens its entries in a new tab; **Failing Requests** opens its 5xx Requests as a Request Set. |
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
-| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. |
+| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. A team config from a git repository is shown read-only. |
+| Use another team config | **⚙ → Team config source…**: plumb's own, a local folder, or a git repository (read-only). **Pull latest** fetches the repository's newest commit; a commit with an invalid config is refused and the previous one stays in use. |
 | Reload the team config | **⚙ → Reload config** re-reads plumb.yaml and the Saved Queries (after a `git pull`, say) and lists the log groups again. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |
 | See the shape of the data | Click a value, then **Group by** (uses the Canonical Field when there is one). |
@@ -101,7 +110,7 @@ make build         # → bin/plumb (UI embedded)
 | Share | **🔗 Copy link** copies a link that reopens the same Trail. |
 | Inspect Live Tail entries | Live Tail lists entries in the same table as query results: click a row to see the whole entry. Click a value (in the table, the entry or the **Fields** panel) for **Show only this value** / **Hide this value**: local filters that narrow the buffered and incoming entries at once, without restarting the stream or starting a new billed session. They show as chips (✕ brings the entries back), and the Log Source picker is one of them. **Apply to query…** turns them into Trail filters, which restarts Live Tail; so does the menu's Filter / Exclude. |
 | Use variables | Type `{{name}}` in the query. An input appears for it, with a type guessed from the name (`{{tenant}}` → the Tenant Canonical Field, `{{min_status}}` → number, otherwise text). Change the type with the picker next to it; saving keeps it. |
-| Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your clone. Commit it and open a PR; plumb never runs git. |
+| Keep a query | **Save as Saved Query…** writes `queries/<id>.yaml` into your team config folder. Commit it and open a PR; plumb never commits. It's off when the team config comes from a git repository. |
 | See one Request over time | Click a request id, then **Open timeline of this Request**. The Timeline draws the HTTP part, each queued Job (failed attempts red, retries on the same row, jobs with no finish hatched) and a mark for every entry, in lanes per Log Source and Job. It looks from 5 minutes before the entry to 6 hours after; **Widen to 24h** looks further. Hover for details; click a mark to select the entry in the table below. |
 | Compare many Requests | A Request Set follow-up (or the **Table / Timeline** switch on it) stacks its Requests, one row each, lined up on their own start (**Clock** shows wall-clock time instead). Sort by total, HTTP time, Jobs or errors; click a Request to open its own Timeline. ⚠ marks Requests the row limit may have cut off. |
 | Find flaky or hanging Jobs | **Jobs explorer** (sidebar) lists every job name in the Environment, Apps and range: runs, attempts, failures, failure rate, retries, attempt duration p50/p95/max and **stuck** Jobs (a start with no finish for over 15 minutes). Click a header to sort, **Stuck only** / **Failed only** to narrow, a name to list its Jobs, and a Job to open its Request's Timeline. Needs `timeline.jobs` in plumb.yaml. |

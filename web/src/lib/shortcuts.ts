@@ -6,11 +6,14 @@
 /** Window events the desktop menu dispatches through ExecJS. */
 export const CLOSE_STEP_EVENT = 'plumb:close-step';
 export const NEW_QUERY_EVENT = 'plumb:new-query';
+export const TEAM_CONFIG_SOURCE_EVENT = 'plumb:team-config-source';
 
 export interface ShortcutActions {
   closeStep: () => void;
   newQuery: () => void;
   palette: () => void;
+  /** Opens the team config dialog on its Source tab (desktop menu only). */
+  configSource: () => void;
 }
 
 type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
@@ -40,12 +43,15 @@ export function installShortcuts(target: Window, actions: ShortcutActions, deskt
   };
   const onClose = () => actions.closeStep();
   const onNew = () => actions.newQuery();
+  const onSource = () => actions.configSource();
   target.addEventListener('keydown', onKey);
   target.addEventListener(CLOSE_STEP_EVENT, onClose);
   target.addEventListener(NEW_QUERY_EVENT, onNew);
+  target.addEventListener(TEAM_CONFIG_SOURCE_EVENT, onSource);
   return () => {
     target.removeEventListener('keydown', onKey);
     target.removeEventListener(CLOSE_STEP_EVENT, onClose);
     target.removeEventListener(NEW_QUERY_EVENT, onNew);
+    target.removeEventListener(TEAM_CONFIG_SOURCE_EVENT, onSource);
   };
 }

@@ -6,17 +6,14 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -34,8 +31,6 @@ const (
 	windowMinHeigh = 600
 )
 
-var errNoConfigChosen = errors.New("no team config folder chosen")
-
 // The Wails runtime tells Go the page is ready; until then Wails holds
 // back ExecJS, which is how plumb:// links reach an open window.
 const (
@@ -45,15 +40,6 @@ const (
 
 // wailsRuntime serves only wailsRuntimePath (the bundled runtime script).
 var wailsRuntime = application.BundledAssetFileServer(emptyFS{})
-
-// startingPage is shown while the team config folder is being chosen.
-const startingPage = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>plumb</title>` + wailsRuntimeTag + `
-<style>
-body{margin:0;height:100vh;display:grid;place-items:center;font:14px -apple-system,system-ui,sans-serif;color:#666}
-@media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#999}}
-</style></head>
-<body><p>Choose your team config folder to start.</p></body></html>`
 
 type emptyFS struct{}
 
@@ -153,13 +139,6 @@ func (s *desktopShell) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := s.handler.Load()
-	if h == nil && r.URL.Path == "/" {
-		// The window opens before the team config is chosen, because the
-		// folder panel is a sheet on it.
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(startingPage))
-		return
-	}
 	if h == nil {
 		http.Error(w, "plumb is starting", http.StatusServiceUnavailable)
 		return
@@ -167,125 +146,32 @@ func (s *desktopShell) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	(*h).ServeHTTP(w, r)
 }
 
-// start picks the team config, builds the server and opens the window.
+// start builds the server and opens the window. The team config is set up
+// in the UI (Team config… > Source); plumb starts with its own copy of the
+// example config until then, so there is nothing to ask before the window.
 func (s *desktopShell) start() {
 	prefs, err := loadDesktopPrefs(s.prefsPath)
 	if err != nil {
 		slog.Warn("ignoring desktop prefs", "err", err)
 	}
-	if dir := desktopConfigDir(s.flags.config, prefs); dir != "" {
-		slog.Info("loading team config", "dir", dir)
-		if err := s.load(dir, false); err != nil {
-			s.quitWith(err)
-			return
-		}
-		s.openWindow(s.takeStartURL(), prefs.Window)
-		return
-	}
-
-	// No folder yet. The panel must be a sheet on a window: on macOS a
-	// panel with no parent window never reports the folder chosen (Wails
-	// 3.1.0), so the window opens first, on the startingPage.
-	w, ready := s.openWindow("/", prefs.Window)
-	waitForPage(w, ready)
-	slog.Info("asking for the team config folder")
-	dir, err := s.chooseConfigDir(w)
-	if err != nil {
-		s.quitWith(err)
-		return
-	}
-	slog.Info("loading team config", "dir", dir)
-	if err := s.load(dir, true); err != nil {
-		s.quitWith(err)
-		return
-	}
-	w.SetURL(s.takeStartURL())
-}
-
-// load builds a server for the team config in dir and swaps it in,
-// closing the previous one. A folder the user picked (remember) is saved
-// once it loads; --config and $PLUMB_CONFIG are never written to the prefs.
-func (s *desktopShell) load(dir string, remember bool) error {
+	// prefs.ConfigDir is the folder picked before sources existed: it
+	// becomes the saved source the first time (openTeamConfig).
 	hooks := desktopHooks{openURL: s.app.Browser.OpenURL, extraHead: wailsRuntimeTag}
-	srv, closeStore, err := newServer(context.Background(), s.flags, dir, hooks)
+	srv, closeStore, err := newServer(context.Background(), s.flags, prefs.ConfigDir, hooks)
 	if err != nil {
-		return fmt.Errorf("load team config %s: %w", dir, err)
+		s.quitWith(fmt.Errorf("load team config: %w", err))
+		return
 	}
 	h := srv.Handler()
 	s.handler.Store(&h)
-
 	s.mu.Lock()
-	previous := s.closeStore
 	s.closeStore = closeStore
 	s.mu.Unlock()
-	if previous != nil {
-		previous()
-	}
-	if !remember {
-		return nil
-	}
-	remembered := func(p desktopPrefs) desktopPrefs {
-		p.ConfigDir = dir
-		return p
-	}
-	if err := updateDesktopPrefs(s.prefsPath, remembered); err != nil {
-		slog.Warn("could not remember the team config folder", "err", err)
-	}
-	return nil
-}
-
-// chooseConfigDir asks for the team config folder in a sheet on parent.
-func (s *desktopShell) chooseConfigDir(parent *application.WebviewWindow) (string, error) {
-	d := s.app.Dialog.OpenFile()
-	if parent != nil {
-		d = d.AttachToWindow(parent)
-	}
-	dir, err := d.
-		CanChooseDirectories(true).
-		CanChooseFiles(false).
-		SetTitle("Choose your team config folder").
-		SetMessage("Pick the folder that contains plumb.yaml (your clone of the team config repo).").
-		SetButtonText("Use This Folder").
-		PromptForSingleSelection()
-	if err != nil {
-		return "", fmt.Errorf("choose team config folder: %w", err)
-	}
-	if dir == "" {
-		return "", errNoConfigChosen
-	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return "", fmt.Errorf("resolve %s: %w", dir, err)
-	}
-	return abs, nil
-}
-
-// changeConfigDir lets the user switch team config without restarting.
-func (s *desktopShell) changeConfigDir() {
-	s.mu.Lock()
-	parent := s.window
-	s.mu.Unlock()
-	dir, err := s.chooseConfigDir(parent)
-	if errors.Is(err, errNoConfigChosen) {
-		return
-	}
-	if err == nil {
-		err = s.load(dir, true)
-	}
-	if err != nil {
-		s.showError("Could not switch team config", err)
-		return
-	}
-	s.mu.Lock()
-	w := s.window
-	s.mu.Unlock()
-	if w != nil {
-		w.SetURL("/")
-	}
+	s.openWindow(s.takeStartURL(), prefs.Window)
 }
 
 // takeStartURL returns the page to open: the Trail of a link that arrived
-// before the team config was loaded, if any, else the start page.
+// before the server was ready, if any, else the start page.
 func (s *desktopShell) takeStartURL() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -298,16 +184,10 @@ func (s *desktopShell) takeStartURL() string {
 }
 
 // openWindow opens the main window at url, where it was last time (saved).
-// ready is closed once the page has loaded.
-func (s *desktopShell) openWindow(url string, saved *windowBounds) (*application.WebviewWindow, <-chan struct{}) {
+func (s *desktopShell) openWindow(url string, saved *windowBounds) *application.WebviewWindow {
 	// Screens are queried outside the lock: it dispatches to the main thread.
 	opts, place := s.windowOptions(url, saved)
 	w := s.app.Window.NewWithOptions(opts)
-	ready := make(chan struct{})
-	var once sync.Once
-	w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		once.Do(func() { close(ready) })
-	})
 	s.trackBounds(w)
 	if place != nil {
 		s.placeWhenReady(w, *place)
@@ -316,18 +196,7 @@ func (s *desktopShell) openWindow(url string, saved *windowBounds) (*application
 	s.mu.Lock()
 	s.window = w
 	s.mu.Unlock()
-	return w, ready
-}
-
-// waitForPage waits until w's page has loaded (or showDelay has passed)
-// and makes sure w is visible, so a sheet can be attached to it.
-func waitForPage(w *application.WebviewWindow, ready <-chan struct{}) {
-	select {
-	case <-ready:
-	case <-time.After(showDelay):
-		slog.Warn("window page did not report ready")
-	}
-	w.Show()
+	return w
 }
 
 func (s *desktopShell) queueLink(link string) {
@@ -383,8 +252,8 @@ func (s *desktopShell) menu() *application.Menu {
 		s.dispatch(newQueryEvent)
 	})
 	file.AddSeparator()
-	file.Add("Change Team Config Folder…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(func(*application.Context) {
-		go s.changeConfigDir()
+	file.Add("Team Config Source…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(func(*application.Context) {
+		s.dispatch(teamConfigSourceEvent)
 	})
 	file.AddSeparator()
 	// Cmd+W closes the current Trail step, like closing a tab.
@@ -416,9 +285,7 @@ func (s *desktopShell) showError(title string, err error) {
 }
 
 func (s *desktopShell) quitWith(err error) {
-	if !errors.Is(err, errNoConfigChosen) {
-		s.showError("plumb could not start", err)
-	}
+	s.showError("plumb could not start", err)
 	s.app.Quit()
 }
 
