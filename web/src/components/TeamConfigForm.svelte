@@ -16,10 +16,12 @@
   interface Props {
     initial: TeamSettings;
     busy: boolean;
+    /** Shows the values without letting them be changed (a team config from git). */
+    readOnly?: boolean;
     onsave: (s: TeamSettings) => void;
     oncancel: () => void;
   }
-  let { initial, busy, onsave, oncancel }: Props = $props();
+  let { initial, busy, readOnly = false, onsave, oncancel }: Props = $props();
 
   // A copy the form edits; the parent remounts the form after a save.
   // svelte-ignore state_referenced_locally
@@ -64,6 +66,7 @@
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (readOnly) return;
     tried = true;
     if (problems.length) return;
     onsave($state.snapshot(next));
@@ -71,6 +74,8 @@
 </script>
 
 <form class="form" onsubmit={submit} novalidate data-testid="team-config-form">
+  <!-- A disabled fieldset disables every control inside it. -->
+  <fieldset class="whole" disabled={readOnly}>
   <fieldset>
     <legend>Log groups</legend>
     <label>
@@ -173,13 +178,18 @@
     <div class="err-box" data-testid="cfg-problems"><ul>{#each problems as p (p)}<li>{p}</li>{/each}</ul></div>
   {/if}
 
+  </fieldset>
+
   <div class="buttons">
     <button type="button" onclick={oncancel} disabled={busy}>Close</button>
-    <button type="submit" class="primary" disabled={busy || !changed} data-testid="cfg-save">{busy ? 'Saving…' : 'Save to plumb.yaml'}</button>
+    {#if !readOnly}
+      <button type="submit" class="primary" disabled={busy || !changed} data-testid="cfg-save">{busy ? 'Saving…' : 'Save to plumb.yaml'}</button>
+    {/if}
   </div>
 </form>
 
 <style>
+  .whole { all: unset; display: contents; }
   .form { display: flex; flex-direction: column; gap: 12px; }
   fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
   legend { font-weight: 600; padding: 0 4px; }

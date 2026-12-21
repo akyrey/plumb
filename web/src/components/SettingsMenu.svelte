@@ -45,8 +45,11 @@
   >
   {#if open}
     <div class="pop" role="menu" data-testid="settings-menu">
-      <button class="ghost item" role="menuitem" onclick={() => run(() => (session.teamConfigOpen = true))} data-testid="open-team-config">
+      <button class="ghost item" role="menuitem" onclick={() => run(() => session.openTeamConfig())} data-testid="open-team-config">
         <Icon name="settings" /> Team config…
+      </button>
+      <button class="ghost item" role="menuitem" onclick={() => run(() => session.openTeamConfig('source'))} title="Use plumb's own team config, a folder, or a git repository" data-testid="open-config-source">
+        <span class="blank"></span> Team config source…
       </button>
       <button class="ghost item" role="menuitem" onclick={reload} title="Re-read plumb.yaml and the Saved Queries, and list the log groups again" data-testid="reload-config">
         <Icon name="refresh" /> Reload config

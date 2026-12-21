@@ -11,6 +11,7 @@ import * as Tabs from './tabs';
 import * as Board from './board';
 import * as C from './compare';
 import * as Profile from './profile';
+import type { TeamConfigTab } from './teamConfig';
 
 const POLL_START_MS = 500;
 const POLL_MAX_MS = 2000;
@@ -101,6 +102,8 @@ class Session {
   awsSettingsOpen = $state(false);
   /** True while the team config (plumb.yaml) dialog is open. */
   teamConfigOpen = $state(false);
+  /** The tab the team config dialog opens on. */
+  teamConfigTab = $state<TeamConfigTab>('settings');
   paletteOpen = $state(false);
   busy = $state('');
 
@@ -149,6 +152,17 @@ class Session {
     await this.loadBootstrap(false);
     window.addEventListener('popstate', () => this.#fromLocation());
     this.#fromLocation();
+  }
+
+  /** Opens the team config dialog on tab. */
+  openTeamConfig(tab: TeamConfigTab = 'settings') {
+    this.teamConfigTab = tab;
+    this.teamConfigOpen = true;
+  }
+
+  /** True when the team config comes from a git repository, which plumb never writes to. */
+  get configReadOnly(): boolean {
+    return !!this.boot?.configSource?.readOnly;
   }
 
   async loadBootstrap(refresh: boolean) {

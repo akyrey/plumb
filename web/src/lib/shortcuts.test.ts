@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortcutFor } from './shortcuts';
+import { installShortcuts, NEW_QUERY_EVENT, shortcutFor, TEAM_CONFIG_SOURCE_EVENT } from './shortcuts';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
   key: k,
@@ -41,5 +41,27 @@ describe('shortcutFor the command palette', () => {
   it('ignores K without a modifier or with extra modifiers', () => {
     expect(shortcutFor(key('k'))).toBeNull();
     expect(shortcutFor(key('k', { metaKey: true, shiftKey: true }))).toBeNull();
+  });
+});
+
+describe('installShortcuts', () => {
+  it('relays the desktop menu events to their actions until removed', () => {
+    const target = new EventTarget();
+    const calls: string[] = [];
+    const remove = installShortcuts(
+      target as unknown as Window,
+      {
+        closeStep: () => calls.push('closeStep'),
+        newQuery: () => calls.push('newQuery'),
+        palette: () => calls.push('palette'),
+        configSource: () => calls.push('configSource'),
+      },
+      true,
+    );
+    target.dispatchEvent(new Event(TEAM_CONFIG_SOURCE_EVENT));
+    target.dispatchEvent(new Event(NEW_QUERY_EVENT));
+    remove();
+    target.dispatchEvent(new Event(TEAM_CONFIG_SOURCE_EVENT));
+    expect(calls).toEqual(['configSource', 'newQuery']);
   });
 });

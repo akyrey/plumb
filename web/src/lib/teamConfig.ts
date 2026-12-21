@@ -4,6 +4,9 @@
 import type { LogSource } from './logSources';
 import type { Catalog } from './types';
 
+/** The views of the team config dialog. */
+export type TeamConfigTab = 'settings' | 'file' | 'source';
+
 export interface EnvironmentOverride {
   label?: string;
   danger?: boolean;

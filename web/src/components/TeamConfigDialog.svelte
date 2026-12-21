@@ -2,15 +2,19 @@
   import { onMount } from 'svelte';
   import { ApiError, get, put } from '../lib/api';
   import { session } from '../lib/session.svelte';
-  import type { TeamConfigFile as FileView, TeamSettings, TeamSettingsView } from '../lib/teamConfig';
+  import type { ConfigSourceView } from '../lib/configSource';
+  import type { TeamConfigFile as FileView, TeamConfigTab as Tab, TeamSettings, TeamSettingsView } from '../lib/teamConfig';
   import TeamConfigForm from './TeamConfigForm.svelte';
   import TeamConfigFile from './TeamConfigFile.svelte';
-
-  type Tab = 'settings' | 'file';
+  import TeamConfigSource from './TeamConfigSource.svelte';
 
   let tab = $state<Tab>('settings');
   let settings = $state<TeamSettingsView | null>(null);
   let file = $state<FileView | null>(null);
+  let source = $state<ConfigSourceView | null>(null);
+  // A team config from git is read-only: the editors only show it.
+  const readOnly = $derived(session.configReadOnly);
+  const shownPath = $derived(tab === 'settings' ? settings?.path : tab === 'file' ? file?.path : undefined);
   let loadError = $state('');
   let saveError = $state('');
   let stale = $state(false);
@@ -29,14 +33,25 @@
     stale = false;
     try {
       if (t === 'settings') settings = await get<TeamSettingsView>('/api/config/settings');
-      else file = await get<FileView>('/api/config/file');
+      else if (t === 'file') file = await get<FileView>('/api/config/file');
+      else source = await get<ConfigSourceView>('/api/config/source');
       generation++;
     } catch (err) {
       loadError = message(err);
     }
   }
 
-  onMount(() => load('settings'));
+  onMount(() => load(session.teamConfigTab));
+
+  async function sourceChanged(v: ConfigSourceView, note: string) {
+    source = v;
+    settings = null;
+    file = null;
+    generation++;
+    session.notify(note);
+    // Another plumb.yaml: rediscover the log groups and rerun the step.
+    await session.reconnect();
+  }
 
   function close() {
     if (!busy) session.teamConfigOpen = false;
@@ -92,16 +107,23 @@
       <nav class="tabs" aria-label="Team config views">
         <button class:active={tab === 'settings'} onclick={() => load('settings')} disabled={busy} data-testid="cfg-tab-settings">Settings</button>
         <button class:active={tab === 'file'} onclick={() => load('file')} disabled={busy} data-testid="cfg-tab-file">plumb.yaml</button>
+        <button class:active={tab === 'source'} onclick={() => load('source')} disabled={busy} data-testid="cfg-tab-source">Source</button>
       </nav>
     </div>
-    {#if (tab === 'settings' ? settings : file)?.path}
-      <p class="muted path mono" title="plumb writes here; it never runs git">{(tab === 'settings' ? settings : file)?.path}</p>
+    {#if shownPath}
+      <p class="muted path mono" title={readOnly ? 'plumb only reads this clone' : 'plumb writes here; it never commits'}>{shownPath}</p>
+    {/if}
+    {#if readOnly && tab !== 'source'}
+      <div class="warn-box" data-testid="cfg-read-only">
+        This team config comes from <span class="mono">{session.boot?.configSource.description}</span> and is read-only here: change it
+        in the repository, then <button class="link" onclick={() => load('source')}>pull</button>.
+      </div>
     {/if}
 
     {#if loadError}
       <div class="err-box">
         {loadError}
-        {#if tab === 'settings'}<p>Fix the file in the <button class="link" onclick={() => load('file')}>plumb.yaml</button> tab.</p>{/if}
+        {#if tab === 'settings' && !readOnly}<p>Fix the file in the <button class="link" onclick={() => load('file')}>plumb.yaml</button> tab.</p>{/if}
       </div>
       <div class="buttons"><button onclick={close}>Close</button></div>
     {:else}
@@ -111,17 +133,25 @@
           {#if stale}<button onclick={() => load(tab)}>Reload the file</button>{/if}
         </div>
       {/if}
-      {#if tab === 'settings'}
+      {#if tab === 'source'}
+        {#if source}
+          {#key generation}
+            <TeamConfigSource view={source} onchanged={sourceChanged} oncancel={close} />
+          {/key}
+        {:else}
+          <span class="muted">Loading…</span>
+        {/if}
+      {:else if tab === 'settings'}
         {#if settings}
           {#key generation}
-            <TeamConfigForm initial={settings.settings} {busy} onsave={saveSettings} oncancel={close} />
+            <TeamConfigForm initial={settings.settings} {busy} {readOnly} onsave={saveSettings} oncancel={close} />
           {/key}
         {:else}
           <span class="muted">Loading…</span>
         {/if}
       {:else if file}
         {#key generation}
-          <TeamConfigFile {file} {busy} onsave={saveFile} oncancel={close} />
+          <TeamConfigFile {file} {busy} {readOnly} onsave={saveFile} oncancel={close} />
         {/key}
       {:else}
         <span class="muted">Loading…</span>

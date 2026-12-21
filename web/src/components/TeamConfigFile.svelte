@@ -4,10 +4,12 @@
   interface Props {
     file: TeamConfigFile;
     busy: boolean;
+    /** Shows the file without letting it be changed (a team config from git). */
+    readOnly?: boolean;
     onsave: (text: string) => void;
     oncancel: () => void;
   }
-  let { file, busy, onsave, oncancel }: Props = $props();
+  let { file, busy, readOnly = false, onsave, oncancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let text = $state(file.text);
@@ -16,16 +18,22 @@
   function onKey(e: KeyboardEvent) {
     if (e.key === 's' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      if (changed && !busy) onsave(text);
+      if (changed && !busy && !readOnly) onsave(text);
     }
   }
 </script>
 
 <div class="file">
-  <p class="muted small">
-    Everything else (Canonical Fields, sso) lives here. plumb checks the file like <code>plumb validate</code> before saving.
-  </p>
-  <textarea class="mono" bind:value={text} onkeydown={onKey} spellcheck="false" aria-label="plumb.yaml" data-testid="cfg-file"></textarea>
+  {#if !readOnly}
+    <p class="muted small">
+      Everything else (Canonical Fields, sso) lives here. plumb checks the file like <code>plumb validate</code> before saving.
+    </p>
+  {/if}
+  <textarea class="mono" bind:value={text} onkeydown={onKey} readonly={readOnly} spellcheck="false" aria-label="plumb.yaml" data-testid="cfg-file"
+  ></textarea>
+  {#if readOnly}
+    <div class="buttons"><button type="button" onclick={oncancel}>Close</button></div>
+  {:else}
   <div class="buttons">
     <button type="button" class="ghost left" onclick={() => (text = file.text)} disabled={busy || !changed}>Discard changes</button>
     <button type="button" onclick={oncancel} disabled={busy}>Close</button>
@@ -33,6 +41,7 @@
       >{busy ? 'Saving…' : 'Save'} <span class="kbd">⌘S</span></button
     >
   </div>
+  {/if}
 </div>
 
 <style>
