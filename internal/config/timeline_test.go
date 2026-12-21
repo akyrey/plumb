@@ -7,13 +7,13 @@ import (
 
 const timelineMain = minimalMain + `timeline:
   request:
-    source: usage
+    source: gateway
     duration: { path: Latency, unit: ms }
   jobs:
-    id: context.job_uuid
-    name: context.job
-    start: { equals: { message: job.processing } }
-    end: { equals: { message: job.processed } }
+    id: job.id
+    name: job.name
+    start: { equals: { message: job.started } }
+    end: { equals: { message: job.completed } }
     failed: { equals: { message: job.failed } }
 `
 
@@ -25,13 +25,13 @@ func TestLoadTimeline(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	tl := cfg.Timeline
-	if tl.Request == nil || tl.Request.Source != "usage" || tl.Request.Duration.Path != "Latency" || tl.Request.Duration.Unit != UnitMs {
+	if tl.Request == nil || tl.Request.Source != "gateway" || tl.Request.Duration.Path != "Latency" || tl.Request.Duration.Unit != UnitMs {
 		t.Errorf("request = %+v", tl.Request)
 	}
-	if tl.Jobs == nil || tl.Jobs.ID != "context.job_uuid" || tl.Jobs.Name != "context.job" {
+	if tl.Jobs == nil || tl.Jobs.ID != "job.id" || tl.Jobs.Name != "job.name" {
 		t.Fatalf("jobs = %+v", tl.Jobs)
 	}
-	if tl.Jobs.Start.Equals["message"] != "job.processing" || tl.Jobs.Failed == nil {
+	if tl.Jobs.Start.Equals["message"] != "job.started" || tl.Jobs.Failed == nil {
 		t.Errorf("job matches = %+v", tl.Jobs)
 	}
 	if q, _ := cfg.Query("q"); q.View != ViewTimeline {
@@ -50,7 +50,7 @@ func TestLoadWithoutTimelineIsValid(t *testing.T) {
 }
 
 func TestLoadTimelineDefaultsUnitToSeconds(t *testing.T) {
-	main := minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: Latency }\n"
+	main := minimalMain + "timeline:\n  request:\n    source: gateway\n    duration: { path: Latency }\n"
 	cfg, err := Load(writeConfig(t, main, nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -69,8 +69,8 @@ func TestValidateTimeline(t *testing.T) {
 		want    string
 	}{
 		{"unknown request source", minimalMain + "timeline:\n  request:\n    source: nope\n    duration: { path: d }\n", nil, `timeline.request.source: unknown Log Source "nope"`},
-		{"empty duration path", minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: \" \" }\n", nil, "timeline.request.duration.path: required"},
-		{"bad unit", minimalMain + "timeline:\n  request:\n    source: usage\n    duration: { path: d, unit: h }\n", nil, `timeline.request.duration.unit "h" must be s or ms`},
+		{"empty duration path", minimalMain + "timeline:\n  request:\n    source: gateway\n    duration: { path: \" \" }\n", nil, "timeline.request.duration.path: required"},
+		{"bad unit", minimalMain + "timeline:\n  request:\n    source: gateway\n    duration: { path: d, unit: h }\n", nil, `timeline.request.duration.unit "h" must be s or ms`},
 		{"jobs without id", jobs("    start: { equals: { m: a } }\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.id: required"},
 		{"jobs without start", jobs("    id: u\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.start: needs at least one of equals, prefix, present"},
 		{"jobs without end", jobs("    id: u\n    start: { equals: { m: a } }\n"), nil, "timeline.jobs.end: needs at least one of equals, prefix, present"},
@@ -103,7 +103,7 @@ func TestApplySettingsKeepsTimeline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if saved.Timeline.Jobs == nil || saved.Timeline.Jobs.ID != "context.job_uuid" || saved.Timeline.Request.Source != "usage" {
+	if saved.Timeline.Jobs == nil || saved.Timeline.Jobs.ID != "job.id" || saved.Timeline.Request.Source != "gateway" {
 		t.Errorf("timeline lost: %+v", saved.Timeline)
 	}
 }
@@ -116,7 +116,7 @@ func TestJobsStuckAfter(t *testing.T) {
 	if got := cfg.Timeline.Jobs.StuckAfterMs; got != DefaultStuckAfter.Milliseconds() {
 		t.Errorf("default stuckAfterMs = %d", got)
 	}
-	main := strings.Replace(timelineMain, "    name: context.job\n", "    name: context.job\n    stuckAfter: 2h\n", 1)
+	main := strings.Replace(timelineMain, "    name: job.name\n", "    name: job.name\n    stuckAfter: 2h\n", 1)
 	cfg, err = Load(writeConfig(t, main, nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)

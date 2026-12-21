@@ -1,7 +1,8 @@
 // Package demo is an in-memory stand-in for CloudWatch Logs and STS, used by
 // `plumb serve --demo` and the E2E tests. It generates synthetic entries in
-// the shape of the real Access, Usage and Application logs and evaluates the
-// subset of Insights the tool generates. It is not a faithful Insights clone.
+// the shape of the example config's Access, Gateway and Application logs
+// and evaluates the subset of Insights the tool generates. It is not a
+// faithful Insights clone.
 package demo
 
 import (

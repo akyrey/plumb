@@ -30,5 +30,5 @@ The board is a **Trail step** (`mode: board`), not a separate page. It gets URL 
 ## Consequences
 
 - The board needs Canonical Fields named `endpoint` and `status` with paths in its source. `plumb validate` says which one is missing.
-- `sum(status >= 500)` relies on Insights counting a true comparison as 1. AWS's own examples use it, but it should be checked against real Usage logs.
+- `sum(status >= 500)` relies on Insights counting a true comparison as 1. AWS's own examples use it, but it should be checked against real Gateway logs.
 - On a dangerous Environment (production) over more than `guardrails.defaultRange`, the board waits for **Run** instead of running when the tab opens. The server's `confirmRangeOver` confirmation still applies on top.

@@ -28,7 +28,7 @@
   /** Opened inside Live Tail: offer local filters, and say which actions restart the stream (D56). */
   const local = $derived(m?.local && !isBin && (!isSource || knownSource) ? m.local : undefined);
   const restarts = $derived(m?.local ? ' (restarts Live Tail)' : '');
-  /** A value of a profiled Canonical Field (Tenant, Integrator): it can open that profile (D55). */
+  /** A value of a profiled Canonical Field (an account, an API key): it can open that profile (D55). */
   const profileField = $derived(m && m.value && canonical && canProfile(session.cfg, canonical) ? canonical : undefined);
   const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
 

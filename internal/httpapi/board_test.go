@@ -31,7 +31,7 @@ func TestBootstrapIncludesBoard(t *testing.T) {
 	if board == nil {
 		t.Fatal("no board in bootstrap")
 	}
-	if board.Name != "Endpoint health" || board.Source != "usage" || board.Failing != "request-set-logs" ||
+	if board.Name != "Endpoint health" || board.Source != "gateway" || board.Failing != "request-set-logs" ||
 		strings.Join(board.EndpointColumns, ",") != "http_method,route" || board.Latency.Unit != "ms" || board.Thresholds.P95Ms == 0 {
 		t.Errorf("board = %+v", board)
 	}
@@ -44,7 +44,7 @@ func TestRunBoardModes(t *testing.T) {
 	rec, env := h.do("POST", "/api/runs", scopeBody("production", hour, map[string]any{"input": in, "mode": ModeBoard, "title": "Endpoint health"}))
 	var run runResponse
 	json.Unmarshal(env.Data, &run)
-	if rec.Code != 200 || !strings.HasPrefix(run.Query, `filter (type = "api_usage")`) || !strings.Contains(run.Query, "pct(plumb_latency, 95) as p95") {
+	if rec.Code != 200 || !strings.HasPrefix(run.Query, `filter (ispresent(resourcePath) and ispresent(responseLatency))`) || !strings.Contains(run.Query, "pct(plumb_latency, 95) as p95") {
 		t.Fatalf("board = %d %+v", rec.Code, run)
 	}
 

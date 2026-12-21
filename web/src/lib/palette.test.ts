@@ -15,24 +15,24 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [],
   canonicalFields: {
-    request_id: { type: 'string', label: 'Request', paths: { usage: 'requestId' } },
-    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId' } },
-    status: { type: 'int', label: 'Status', paths: { usage: 'status' } },
+    request_id: { type: 'string', label: 'Request', paths: { gateway: 'requestId' } },
+    account: { type: 'int', label: 'Account', paths: { gateway: 'accountId' } },
+    status: { type: 'int', label: 'Status', paths: { gateway: 'status' } },
     user: { type: 'string', label: 'User', paths: { access: 'user_id' } },
-    execution_context: { type: 'enum', label: 'Execution Context', values: ['WEB', 'TASK'], paths: { application: 'extra.kind' } },
-    http_method: { type: 'string', paths: { usage: 'method' } },
-    route: { type: 'string', paths: { usage: 'route' } },
+    execution_context: { type: 'enum', label: 'Execution Context', values: ['WEB', 'TASK'], paths: { application: 'ctx.kind' } },
+    http_method: { type: 'string', paths: { gateway: 'method' } },
+    route: { type: 'string', paths: { gateway: 'route' } },
     endpoint: { type: 'string', label: 'Endpoint', composite: ['http_method', 'route'] },
   },
   guardrails: { defaultRangeMs: 3_600_000, confirmRangeOverMs: 0, requestSetCap: 200 },
-  queries: [query('errors-by-endpoint', 'Server errors by endpoint', ['errors']), query('tenant-activity', 'Tenant activity', ['tenants'])],
+  queries: [query('errors-by-endpoint', 'Server errors by endpoint', ['errors']), query('account-activity', 'Account activity', ['accounts'])],
   requestIdField: 'request_id',
-  timeline: { jobs: { id: 'context.job_uuid', start: { equals: { message: 'job.processing' } }, end: { equals: { message: 'job.processed' } } } },
-  board: { name: 'Endpoint health', source: 'usage', latency: { path: 'Latency', unit: 'ms' }, thresholds: {}, endpointColumns: ['method', 'route'] },
+  timeline: { jobs: { id: 'context.job_id', start: { equals: { message: 'job.started' } }, end: { equals: { message: 'job.completed' } } } },
+  board: { name: 'Endpoint health', source: 'gateway', latency: { path: 'Latency', unit: 'ms' }, thresholds: {}, endpointColumns: ['method', 'route'] },
 };
 
 const trail: SavedTrail = { id: 1, createdAt: '2026-12-01T10:00:00Z', name: 'Checkout outage', trail: 'v1.trail' };
-const hist: HistoryEntry = { id: 7, createdAt: '2026-12-18T09:00:00Z', environment: 'production', title: 'Tenant activity', query: 'q', trail: 'v1.hist' };
+const hist: HistoryEntry = { id: 7, createdAt: '2026-12-18T09:00:00Z', environment: 'production', title: 'Account activity', query: 'q', trail: 'v1.hist' };
 
 const sources = (over: Partial<PaletteSources> = {}): PaletteSources => ({
   cfg,
@@ -56,7 +56,7 @@ describe('valueKind', () => {
   it('is null for empty input, input with spaces, and very long input', () => {
     expect(valueKind('')).toBeNull();
     expect(valueKind('   ')).toBeNull();
-    expect(valueKind('tenant activity')).toBeNull();
+    expect(valueKind('account activity')).toBeNull();
     expect(valueKind('x'.repeat(300))).toBeNull();
   });
 });
@@ -81,8 +81,8 @@ describe('paletteItems with no input', () => {
   });
 
   it('puts favourite Saved Queries first', () => {
-    const items = paletteItems('', sources({ favourites: ['tenant-activity'] })).filter((i) => i.group === 'Saved Queries');
-    expect(items.map((i) => i.label)).toEqual(['Tenant activity', 'Server errors by endpoint']);
+    const items = paletteItems('', sources({ favourites: ['account-activity'] })).filter((i) => i.group === 'Saved Queries');
+    expect(items.map((i) => i.label)).toEqual(['Account activity', 'Server errors by endpoint']);
   });
 });
 
@@ -90,7 +90,7 @@ describe('paletteItems searching by name', () => {
   it('matches every word against names, ids and tags, ignoring case', () => {
     const labels = paletteItems('errors END', sources()).map((i) => i.label);
     expect(labels).toContain('Server errors by endpoint');
-    expect(labels).not.toContain('Tenant activity');
+    expect(labels).not.toContain('Account activity');
   });
 
   it('finds Trails and History entries, opening their encoded Trail', () => {
@@ -101,8 +101,8 @@ describe('paletteItems searching by name', () => {
   });
 
   it('opens a Saved Query by id', () => {
-    const item = paletteItems('tenant activity', sources()).find((i) => i.group === 'Saved Queries');
-    expect(item?.action).toEqual({ kind: 'saved', queryId: 'tenant-activity' });
+    const item = paletteItems('account activity', sources()).find((i) => i.group === 'Saved Queries');
+    expect(item?.action).toEqual({ kind: 'saved', queryId: 'account-activity' });
   });
 
   it('caps each group', () => {
@@ -121,7 +121,7 @@ describe('paletteItems finding a pasted value', () => {
     });
     expect(items[1]).toMatchObject({
       label: `Entries of Job ${UUID}`,
-      action: { kind: 'find', timeline: false, filter: { field: 'context.job_uuid', raw: true, op: 'eq', values: [UUID] } },
+      action: { kind: 'find', timeline: false, filter: { field: 'context.job_id', raw: true, op: 'eq', values: [UUID] } },
     });
   });
 
@@ -131,15 +131,15 @@ describe('paletteItems finding a pasted value', () => {
 
   it('offers integer fields first for a number, by label, and never for text', () => {
     const num = paletteItems('35', sources()).filter((i) => i.group === 'Find').map((i) => i.label);
-    expect(num.slice(0, 2)).toEqual(['Status = 35', 'Tenant = 35']);
+    expect(num.slice(0, 2)).toEqual(['Account = 35', 'Status = 35']);
     const text = paletteItems('alice', sources()).filter((i) => i.group === 'Find').map((i) => i.label);
-    expect(text).not.toContain('Tenant = alice');
+    expect(text).not.toContain('Account = alice');
     expect(text).toContain('User = alice');
   });
 
   it('puts what to find first for UUIDs and numbers, last for other words', () => {
     expect(paletteItems('35', sources())[0].group).toBe('Find');
-    const words = paletteItems('tenant', sources());
+    const words = paletteItems('account', sources());
     expect(words[0].group).not.toBe('Find');
     expect(words.at(-1)?.group).toBe('Find');
   });
@@ -166,22 +166,22 @@ describe('paletteItems finding a pasted value', () => {
 describe('paletteItems opening a profile', () => {
   const withProfiles: ConfigSummary = {
     ...cfg,
-    canonicalFields: { ...cfg.canonicalFields, integrator: { type: 'string', label: 'Integrator', paths: { usage: 'ClientId' } } },
-    profiles: { source: 'usage', fields: ['tenant', 'integrator'], exceptionSources: {}, endpointColumns: ['http_method', 'route'] },
+    canonicalFields: { ...cfg.canonicalFields, api_key: { type: 'string', label: 'API key', paths: { gateway: 'apiKeyId' } } },
+    profiles: { source: 'gateway', fields: ['account', 'api_key'], exceptionSources: {}, endpointColumns: ['http_method', 'route'] },
   };
   const find = (input: string) => paletteItems(input, sources({ cfg: withProfiles })).filter((i) => i.group === 'Find');
 
-  it('offers a Tenant profile for a number, after the integer fields', () => {
+  it('offers an Account profile for a number, after the integer fields', () => {
     const items = find('35');
-    expect(items.map((i) => i.label).slice(0, 3)).toEqual(['Status = 35', 'Tenant = 35', 'Profile of Tenant 35']);
-    expect(items[2]).toMatchObject({ action: { kind: 'profile', field: 'tenant', value: '35' }, hint: 'Tenant profile in a new tab' });
-    expect(items.some((i) => i.label === 'Profile of Integrator 35')).toBe(false);
+    expect(items.map((i) => i.label).slice(0, 3)).toEqual(['Account = 35', 'Status = 35', 'Profile of Account 35']);
+    expect(items[2]).toMatchObject({ action: { kind: 'profile', field: 'account', value: '35' }, hint: 'Account profile in a new tab' });
+    expect(items.some((i) => i.label === 'Profile of API key 35')).toBe(false);
   });
 
-  it('offers an Integrator profile for text, after the string fields', () => {
+  it('offers an API key profile for text, after the string fields', () => {
     const labels = find('acme').map((i) => i.label);
-    expect(labels.at(-1)).toBe('Profile of Integrator acme');
-    expect(labels).not.toContain('Profile of Tenant acme');
+    expect(labels.at(-1)).toBe('Profile of API key acme');
+    expect(labels).not.toContain('Profile of Account acme');
   });
 
   it('offers no profile for a UUID, or without profiles', () => {

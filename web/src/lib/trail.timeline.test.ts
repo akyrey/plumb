@@ -20,7 +20,7 @@ import {
 
 const cfg = {
   sources: [],
-  canonicalFields: { request_id: { type: 'string', paths: { usage: 'requestId' } } },
+  canonicalFields: { request_id: { type: 'string', paths: { gateway: 'requestId' } } },
   requestIdField: 'request_id',
 } as unknown as ConfigSummary;
 

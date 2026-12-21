@@ -5,10 +5,10 @@ import { buildJobRuns, filterRuns, filterStats, formatDuration, jobNameStats, pe
 type JobsConfig = NonNullable<TimelineConfig['jobs']>;
 
 const jobs: JobsConfig = {
-  id: 'context.job_uuid',
-  name: 'context.job',
-  start: { equals: { message: 'job.processing' } },
-  end: { equals: { message: 'job.processed' } },
+  id: 'context.job_id',
+  name: 'context.job_name',
+  start: { equals: { message: 'job.started' } },
+  end: { equals: { message: 'job.completed' } },
   failed: { equals: { message: 'job.failed' } },
   stuckAfterMs: 15 * 60_000,
 };
@@ -31,27 +31,27 @@ function byId(runs: JobRun[]): Record<string, JobRun> {
 describe('buildJobRuns', () => {
   const rows = [
     // ok on the first attempt, 2s
-    line(0, 'a', 'job.processing'),
-    line(2000, 'a', 'job.processed'),
+    line(0, 'a', 'job.started'),
+    line(2000, 'a', 'job.completed'),
     // failed, retried, then ok
-    line(MIN, 'b', 'job.processing'),
+    line(MIN, 'b', 'job.started'),
     line(MIN + 1000, 'b', 'job.failed'),
-    line(MIN + 11_000, 'b', 'job.processing'),
-    line(MIN + 14_000, 'b', 'job.processed'),
+    line(MIN + 11_000, 'b', 'job.started'),
+    line(MIN + 14_000, 'b', 'job.completed'),
     // failed on every attempt
-    line(2 * MIN, 'c', 'job.processing', 'Mail'),
+    line(2 * MIN, 'c', 'job.started', 'Mail'),
     line(2 * MIN + 500, 'c', 'job.failed', 'Mail'),
-    line(2 * MIN + 10_500, 'c', 'job.processing', 'Mail'),
+    line(2 * MIN + 10_500, 'c', 'job.started', 'Mail'),
     line(2 * MIN + 11_000, 'c', 'job.failed', 'Mail'),
     // started 40 minutes before the window ends, never finished: stuck
-    line(20 * MIN, 'd', 'job.processing'),
+    line(20 * MIN, 'd', 'job.started'),
     // started 5 minutes before the window ends: still running
-    line(55 * MIN, 'e', 'job.processing', 'Mail'),
+    line(55 * MIN, 'e', 'job.started', 'Mail'),
     // a finish whose start was before the window
-    line(3 * MIN, 'f', 'job.processed'),
+    line(3 * MIN, 'f', 'job.completed'),
     // not a lifecycle line of a known role, and a line with no id: ignored
     { ...line(4 * MIN, 'g', 'warehouse.payload.built') },
-    { '@timestamp': ts(5 * MIN), message: 'job.processing' },
+    { '@timestamp': ts(5 * MIN), message: 'job.started' },
   ].reverse();
   const runs = buildJobRuns(rows, jobs, opts);
   const r = byId(runs);
@@ -82,22 +82,22 @@ describe('buildJobRuns', () => {
   });
 
   it('names a Job by its id when the name is missing', () => {
-    const [only] = buildJobRuns([{ ...line(0, 'x', 'job.processing'), plumb_job_name: '' }], jobs, opts);
+    const [only] = buildJobRuns([{ ...line(0, 'x', 'job.started'), plumb_job_name: '' }], jobs, opts);
     expect(only.name).toBe('x');
   });
 });
 
 describe('jobNameStats', () => {
   const rows = [
-    line(0, 'a', 'job.processing'),
-    line(1000, 'a', 'job.processed'),
-    line(MIN, 'b', 'job.processing'),
+    line(0, 'a', 'job.started'),
+    line(1000, 'a', 'job.completed'),
+    line(MIN, 'b', 'job.started'),
     line(MIN + 1000, 'b', 'job.failed'),
-    line(MIN + 2000, 'b', 'job.processing'),
-    line(MIN + 5000, 'b', 'job.processed'),
-    line(20 * MIN, 'd', 'job.processing'),
-    line(0, 'm', 'job.processing', 'Mail'),
-    line(10_000, 'm', 'job.processed', 'Mail'),
+    line(MIN + 2000, 'b', 'job.started'),
+    line(MIN + 5000, 'b', 'job.completed'),
+    line(20 * MIN, 'd', 'job.started'),
+    line(0, 'm', 'job.started', 'Mail'),
+    line(10_000, 'm', 'job.completed', 'Mail'),
   ].reverse();
   const stats = jobNameStats(buildJobRuns(rows, jobs, opts));
   const sync = stats.find((s) => s.name === 'Sync')!;
@@ -127,11 +127,11 @@ describe('percentile', () => {
 describe('sorting and filtering', () => {
   const runs = buildJobRuns(
     [
-      line(0, 'a', 'job.processing'),
-      line(1000, 'a', 'job.processed'),
-      line(MIN, 'c', 'job.processing', 'Mail'),
+      line(0, 'a', 'job.started'),
+      line(1000, 'a', 'job.completed'),
+      line(MIN, 'c', 'job.started', 'Mail'),
       line(MIN + 500, 'c', 'job.failed', 'Mail'),
-      line(10 * MIN, 'd', 'job.processing', 'Report'),
+      line(10 * MIN, 'd', 'job.started', 'Report'),
     ].reverse(),
     jobs,
     opts,

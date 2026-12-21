@@ -29,7 +29,7 @@ const PERCENT = 100;
 export const MAX_SPARK_POINTS = 500;
 
 export interface EndpointRow {
-  /** "GET api.v1.categories.index": the endpoint Canonical Field's value. */
+  /** "GET /v1/categories": the endpoint Canonical Field's value. */
   endpoint: string;
   /** Values of the endpoint columns (method, route). */
   parts: Record<string, string>;

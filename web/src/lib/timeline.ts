@@ -116,7 +116,7 @@ export function matches(entry: Record<string, unknown>, m: Match, get: Getter = 
   });
 }
 
-/** Severity of an entry: Monolog level_name or level, raised to error for HTTP 5xx. */
+/** Severity of an entry: its level_name or level (a name or a number), raised to error for HTTP 5xx. */
 export function levelRank(entry: Record<string, unknown>, status: string): number {
   const raw = entry.level_name ?? entry.level;
   let rank = LEVEL_INFO;

@@ -124,7 +124,7 @@ function findItem(cfg: ConfigSummary, filter: Filter, timeline: boolean, label?:
 /**
  * Ways to look a value up: as a Request, a Job, then every Canonical Field
  * that can hold it. A number goes to the integer fields first: "35" is far
- * more likely a Tenant or a Status than a request id.
+ * more likely an account id or a Status than a request id.
  */
 function findItems(cfg: ConfigSummary, value: string, kind: ValueKind): PaletteItem[] {
   const request: PaletteItem[] = [];
@@ -151,7 +151,7 @@ function findItems(cfg: ConfigSummary, value: string, kind: ValueKind): PaletteI
 
 /**
  * Profiles (D55) the value can open: of the profiled fields of its kind, a
- * number for integer fields (Tenant), text for the others (Integrator).
+ * number for integer fields (an account id), text for the others (an API key).
  */
 function profileItems(cfg: ConfigSummary, value: string, kind: ValueKind): PaletteItem[] {
   if (kind === 'uuid') return [];

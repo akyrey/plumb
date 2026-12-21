@@ -19,7 +19,7 @@ const LABEL_MAX = 40;
  */
 const TOKEN_RE = /<\*>|<[A-Za-z][A-Za-z0-9_]*-\d+>/g;
 const REGEX_META_RE = /[\\^$.*+?()[\]{}|/]/g;
-/** Default columns named like a message: the Application (Laravel/Monolog) `message`. */
+/** Default columns named like a message: such as an application log's `message`. */
 const MESSAGE_COLUMN_RE = /(^|\.)(message|msg)$/;
 
 export interface PatternSegment {
@@ -92,7 +92,7 @@ export function patternFieldOptions(cfg: ConfigSummary, sources: string[]): stri
 
 /**
  * The message column when every Log Source in scope has the same one (an
- * Application-only step: Laravel's `message`), else @message, which every
+ * Application-only step: its `message`), else @message, which every
  * entry has.
  */
 export function defaultPatternField(cfg: ConfigSummary, sources: string[]): string {

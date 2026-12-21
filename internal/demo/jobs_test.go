@@ -23,37 +23,35 @@ func TestGenerateJobLifecycle(t *testing.T) {
 	groupsByRequest := map[string]map[string]bool{}
 	for _, ev := range Generate(now, 2, 42) {
 		var m struct {
-			Message string `json:"message"`
-			Context struct {
-				JobUUID string `json:"job_uuid"`
-			} `json:"context"`
-			Extra struct {
-				RequestID string `json:"request_id"`
-			} `json:"extra"`
+			Message   string `json:"message"`
+			RequestID string `json:"request_id"`
+			Job       struct {
+				ID string `json:"id"`
+			} `json:"job"`
 		}
 		if err := json.Unmarshal([]byte(ev.Message), &m); err != nil {
 			t.Fatal(err)
 		}
-		if id := m.Extra.RequestID; id != "" {
+		if id := m.RequestID; id != "" {
 			if groupsByRequest[id] == nil {
 				groupsByRequest[id] = map[string]bool{}
 			}
 			groupsByRequest[id][ev.LogGroup] = true
 		}
-		if m.Context.JobUUID == "" {
+		if m.Job.ID == "" {
 			continue
 		}
-		j := jobs[m.Context.JobUUID]
+		j := jobs[m.Job.ID]
 		if j == nil {
 			j = &jobSummary{}
-			jobs[m.Context.JobUUID] = j
+			jobs[m.Job.ID] = j
 		}
 		switch m.Message {
-		case "job.processing":
+		case jobStarted:
 			j.starts++
-		case "job.processed":
+		case jobCompleted:
 			j.ends++
-		case "job.failed":
+		case jobFailed:
 			j.failures++
 		default:
 			j.runLines++
@@ -135,9 +133,9 @@ func TestJobsQueryShowsEveryJobOutcome(t *testing.T) {
 	var retried, failedOut, stuck, withRequest int
 	for _, j := range jobs {
 		joined := strings.Join(j.lines, ",")
-		starts := strings.Count(joined, "job.processing")
-		fails := strings.Count(joined, "job.failed")
-		done := strings.Count(joined, "job.processed")
+		starts := strings.Count(joined, jobStarted)
+		fails := strings.Count(joined, jobFailed)
+		done := strings.Count(joined, jobCompleted)
 		switch {
 		case starts > 1 && done == 1:
 			retried++

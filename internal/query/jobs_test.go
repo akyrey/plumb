@@ -15,8 +15,8 @@ func TestJobsQueryFromTimelineMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `filter ispresent(context.job_uuid) and ((message = "job.processing") or (message = "job.processed") or (message = "job.failed"))
-| fields @timestamp, @log, context.job_uuid as plumb_job_id, context.job as plumb_job_name, coalesce(` + "`resp_headers.X-Request-Id.0`" + `, requestId, extra.request_id) as plumb_request_id, message
+	want := `filter ispresent(job.id) and ((message = "job.started") or (message = "job.completed") or (message = "job.failed"))
+| fields @timestamp, @log, job.id as plumb_job_id, job.name as plumb_job_name, coalesce(request_id, requestId) as plumb_request_id, message
 | sort @timestamp desc`
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -26,17 +26,17 @@ func TestJobsQueryFromTimelineMatches(t *testing.T) {
 func TestJobsQueryKeepsContextAndFilteringPrefix(t *testing.T) {
 	c, _ := newCompiler(t)
 	got, err := c.Jobs(Input{
-		Text:    "filter extra.tenantId = 35 | stats count(*) by route | sort count desc",
+		Text:    "filter account_id = 35 | stats count(*) by route | sort count desc",
 		Sources: []string{"application"},
-		Filters: []fields.Filter{{Field: "tenant", Op: fields.OpEq, Values: []string{"35"}}},
+		Filters: []fields.Filter{{Field: "account", Op: fields.OpEq, Values: []string{"35"}}},
 	}, "request_id")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPrefix := `filter (ispresent(level_name) and ispresent(channel))
-| filter (extra.tenantId = 35 or extra.tenantId = "35")
-| filter extra.tenantId = 35
-| filter ispresent(context.job_uuid) and (`
+	wantPrefix := `filter (logger like /^app\./)
+| filter (account_id = 35 or account_id = "35")
+| filter account_id = 35
+| filter ispresent(job.id) and (`
 	if !strings.HasPrefix(got, wantPrefix) {
 		t.Errorf("got\n%s", got)
 	}
@@ -47,7 +47,7 @@ func TestJobsQueryKeepsContextAndFilteringPrefix(t *testing.T) {
 
 func TestJobsQueryMatchKindsAndOptionalParts(t *testing.T) {
 	cfg := &config.Config{
-		LogSources: []config.LogSource{{Name: "app", Match: config.Match{Present: []string{"channel"}}}},
+		LogSources: []config.LogSource{{Name: "app", Match: config.Match{Present: []string{"logger"}}}},
 		Timeline: config.Timeline{Jobs: &config.TimelineJobs{
 			ID:    "job.id",
 			Start: config.Match{Prefix: map[string]string{"event": "Job/Start"}},

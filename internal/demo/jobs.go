@@ -33,71 +33,79 @@ const stuckJobAge = 40 * time.Minute
 // so every Environment has a stuck Job in the last hour.
 func stuckRequest(rng *rand.Rand, env string, t time.Time) []Event {
 	group := LogGroupName(env, "orders-api")
-	rt := route{"POST", "api.v1.orders.store", "/api/v1/orders"}
-	reqID := ulid(rng)
-	client := clients[0]
-	tenant := tenants[0]
-	extra := map[string]any{"request_id": reqID, "tenantId": tenant, "clientId": client, "kind": "WEB"}
-	ctx := map[string]any{"job": jobProfiles[0].name, "job_uuid": uuid(rng)}
+	rt := route{"POST", "/v1/orders", "/v1/orders"}
+	who := caller{reqID: ulid(rng), account: accounts[0], apiKey: apiKeys[0]}
+	job := jobField(uuid(rng), jobProfiles[0].name)
 	const latency = 240.0
 	e := &emitter{t: t}
-	e.add(group, 0, appLine(env, "DEBUG", "Received request with valid client credentials for client_id: "+client, map[string]any{}, extra))
-	jobAttempt(rng, e, group, env, withKind(extra, "TASK"), ctx, ms(latency+300), jobProfiles[0].slowdown, "")
-	e.add(group, ms(latency), accessLine(env, rt, "", latency, 201, reqID, rng))
-	e.add(group, ms(latency+1), usageLine(env, client, tenant, latency, 201, reqID, rt, rng))
+	e.add(group, 0, appLine("debug", "http", "POST /v1/orders accepted for API key "+who.apiKey, who.fields(webContext)))
+	jobAttempt(rng, e, group, who.fields(taskContext), job, ms(latency+300), jobProfiles[0].slowdown, "")
+	e.add(group, ms(latency), accessLine(rt, who, latency, 201, rng))
+	e.add(group, ms(latency+1), gatewayLine(rt, who, latency, 201, rng))
 	return e.events
 }
 
-// queueJob writes the lifecycle of one queued Job, starting at offset from
-// the Request: job.processing, a line while it runs, then job.processed or
-// job.failed. A failed attempt is retried once with the same UUID; the
-// retry fails too for failedPct of runs.
-func queueJob(rng *rand.Rand, e *emitter, group, env string, extra map[string]any, offset time.Duration) {
+// Messages of a Job's lifecycle lines, as plumb.yaml's timeline.jobs matches them.
+const (
+	jobStarted   = "job.started"
+	jobCompleted = "job.completed"
+	jobFailed    = "job.failed"
+)
+
+func jobField(id, name string) map[string]any {
+	return map[string]any{"id": id, "name": name}
+}
+
+// queueJob writes the lifecycle of one background Job, starting at offset
+// from the Request: job.started, a line while it runs, then job.completed or
+// job.failed. A failed attempt is retried once with the same id; the retry
+// fails too for failedPct of runs.
+func queueJob(rng *rand.Rand, e *emitter, group string, fields map[string]any, offset time.Duration) {
 	p := jobProfiles[rng.IntN(len(jobProfiles))]
-	ctx := map[string]any{"job": p.name, "job_uuid": uuid(rng)}
+	job := jobField(uuid(rng), p.name)
 	roll := rng.IntN(100)
 	at := offset
 	run := func(end string) time.Duration {
-		return jobAttempt(rng, e, group, env, extra, ctx, at, p.slowdown, end)
+		return jobAttempt(rng, e, group, fields, job, at, p.slowdown, end)
 	}
 	switch {
 	case roll < p.failedPct:
-		at = run("job.failed") + retryBackoff
-		run("job.failed")
+		at = run(jobFailed) + retryBackoff
+		run(jobFailed)
 	case roll < p.retriedPct:
-		at = run("job.failed") + retryBackoff
-		run("job.processed")
+		at = run(jobFailed) + retryBackoff
+		run(jobCompleted)
 	case roll < p.retriedPct+p.unfinishedPct:
 		run("")
 	default:
-		run("job.processed")
+		run(jobCompleted)
 	}
 }
 
 // jobAttempt writes one attempt and returns when it ended. An empty end
 // writes no finish line.
-func jobAttempt(rng *rand.Rand, e *emitter, group, env string, extra, ctx map[string]any, at, slowdown time.Duration, end string) time.Duration {
+func jobAttempt(rng *rand.Rand, e *emitter, group string, fields, job map[string]any, at, slowdown time.Duration, end string) time.Duration {
 	runtime := slowdown * time.Duration(200+rng.IntN(2800)) * time.Millisecond
-	e.add(group, at, appLine(env, "INFO", "job.processing", ctx, extra))
-	e.add(group, at+runtime/2, appLine(env, "DEBUG", "warehouse.payload.built", withField(ctx, "lines", 1+rng.IntN(20)), extra))
+	base := withField(fields, "job", job)
+	e.add(group, at, appLine("info", "worker", jobStarted, base))
+	e.add(group, at+runtime/2, appLine("debug", "worker", "warehouse payload built", withField(base, "lines", 1+rng.IntN(20))))
 	switch end {
-	case "job.failed":
-		failed := withField(ctx, "exception", map[string]any{"class": `GuzzleHttp\Exception\ConnectException`, "message": "cURL error 28: timed out"})
-		e.add(group, at+runtime, appLine(env, "ERROR", end, failed, extra))
-	case "job.processed":
-		e.add(group, at+runtime, appLine(env, "INFO", end, ctx, extra))
+	case jobFailed:
+		e.add(group, at+runtime, appLine("error", "worker", end, withField(base, "error", errorField("ConnectionTimeoutError", "warehouse API did not answer within 10s"))))
+	case jobCompleted:
+		e.add(group, at+runtime, appLine("info", "worker", end, base))
 	}
 	return at + runtime
 }
 
 // callPayments writes what payments-api logs when the Request calls it with
 // the same request id, so the Request spans two Apps.
-func callPayments(rng *rand.Rand, e *emitter, env, reqID string, offset time.Duration, extra map[string]any) {
+func callPayments(rng *rand.Rand, e *emitter, env string, who caller, offset time.Duration) {
 	group := LogGroupName(env, "payments-api")
 	latency := 30 + rng.Float64()*120
-	e.add(group, offset, appLine(env, "INFO", "payment.authorised", map[string]any{"amount": 1000 + rng.IntN(9000)}, extra))
-	rt := route{"POST", "api.v1.payments.store", "/api/v1/payments"}
-	e.add(group, offset+ms(latency), accessLine(env, rt, "", latency, 201, reqID, rng))
+	e.add(group, offset, appLine("info", "payments", "payment authorised", withField(who.fields(webContext), "amount", 1000+rng.IntN(9000))))
+	rt := route{"POST", "/v1/payments", "/v1/payments"}
+	e.add(group, offset+ms(latency), accessLine(rt, who, latency, 201, rng))
 }
 
 func withField(m map[string]any, k string, v any) map[string]any {

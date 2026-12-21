@@ -21,16 +21,16 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: {} },
-    { name: 'usage', match: {} },
+    { name: 'gateway', match: {} },
     { name: 'application', match: {} },
   ],
   canonicalFields: {
-    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', usage: 'requestId', application: 'extra.request_id' } },
-    tenant: { type: 'int', label: 'Tenant', paths: { usage: 'TenantId', application: 'extra.tenantId' } },
-    http_method: { type: 'string', paths: { access: 'request.method', usage: 'method' } },
-    route: { type: 'string', paths: { usage: 'route' } },
+    request_id: { type: 'string', paths: { access: 'resp_headers.X-Request-Id.0', gateway: 'requestId', application: 'ctx.request_id' } },
+    account: { type: 'int', label: 'Account', paths: { gateway: 'accountId', application: 'ctx.account_id' } },
+    http_method: { type: 'string', paths: { access: 'request.method', gateway: 'method' } },
+    route: { type: 'string', paths: { gateway: 'route' } },
     endpoint: { type: 'string', label: 'Endpoint', composite: ['http_method', 'route'] },
-    status: { type: 'int', label: 'Status', paths: { access: 'status', usage: 'status' } },
+    status: { type: 'int', label: 'Status', paths: { access: 'status', gateway: 'status' } },
   },
   guardrails: { defaultRangeMs: 3600000, confirmRangeOverMs: 0, requestSetCap: 200 },
   queries: [],
@@ -42,10 +42,10 @@ function row(source: string, entry: Record<string, unknown>): Row {
 }
 
 const rows = prepare([
-  row('usage', { TenantId: '35', method: 'GET', route: 'api.v1.orders.index', status: 200 }),
-  row('usage', { TenantId: '35', method: 'POST', route: 'api.v1.orders.store', status: 500 }),
-  row('application', { extra: { tenantId: 35 }, level_name: 'ERROR' }),
-  row('application', { extra: { tenantId: 7 }, level_name: 'INFO' }),
+  row('gateway', { accountId: '35', method: 'GET', route: 'orders.index', status: 200 }),
+  row('gateway', { accountId: '35', method: 'POST', route: 'orders.store', status: 500 }),
+  row('application', { ctx: { account_id: 35 }, level_name: 'ERROR' }),
+  row('application', { ctx: { account_id: 7 }, level_name: 'INFO' }),
   row('access', { request: { method: 'GET' }, status: 200 }),
 ]);
 
@@ -54,7 +54,7 @@ const spec = (specs: FacetSpec[], key: string) => specs.find((s) => s.key === ke
 describe('facetSpecs', () => {
   it('offers Canonical Fields, except the request id and the parts of a composite field', () => {
     const keys = facetSpecs(cfg, rows, []).map((s) => s.key);
-    expect(keys).toContain('tenant');
+    expect(keys).toContain('account');
     expect(keys).toContain('endpoint');
     expect(keys).toContain('status');
     expect(keys).not.toContain('request_id');
@@ -66,7 +66,7 @@ describe('facetSpecs', () => {
     const specs = facetSpecs(cfg, rows, []);
     expect(specs[0]).toEqual(SOURCE_FACET);
     expect(spec(specs, 'level_name')).toMatchObject({ kind: 'raw', field: 'level_name', label: 'Level' });
-    const noLevel = facetSpecs(cfg, prepare([row('usage', { status: 200 })]), []);
+    const noLevel = facetSpecs(cfg, prepare([row('gateway', { status: 200 })]), []);
     expect(noLevel.some((s) => s.label === 'Level')).toBe(false);
   });
 
@@ -76,8 +76,8 @@ describe('facetSpecs', () => {
   });
 
   it('appends raw paths the user added, without duplicating existing facets', () => {
-    const specs = facetSpecs(cfg, rows, ['extra.clientId', 'level_name']);
-    expect(specs.at(-1)).toMatchObject({ key: 'extra.clientId', kind: 'raw', field: 'extra.clientId', removable: true });
+    const specs = facetSpecs(cfg, rows, ['ctx.api_key_id', 'level_name']);
+    expect(specs.at(-1)).toMatchObject({ key: 'ctx.api_key_id', kind: 'raw', field: 'ctx.api_key_id', removable: true });
     expect(specs.filter((s) => s.key === 'level_name')).toHaveLength(1);
   });
 });
@@ -86,13 +86,13 @@ describe('facetValue', () => {
   const specs = facetSpecs(cfg, rows, []);
 
   it('reads a Canonical Field through the path of the row’s Log Source', () => {
-    expect(facetValue(cfg, spec(specs, 'tenant'), rows[0])).toBe('35');
-    expect(facetValue(cfg, spec(specs, 'tenant'), rows[3])).toBe('7');
-    expect(facetValue(cfg, spec(specs, 'tenant'), rows[4])).toBe('');
+    expect(facetValue(cfg, spec(specs, 'account'), rows[0])).toBe('35');
+    expect(facetValue(cfg, spec(specs, 'account'), rows[3])).toBe('7');
+    expect(facetValue(cfg, spec(specs, 'account'), rows[4])).toBe('');
   });
 
   it('joins the parts of a composite field, and is missing when a part is', () => {
-    expect(facetValue(cfg, spec(specs, 'endpoint'), rows[1])).toBe('POST api.v1.orders.store');
+    expect(facetValue(cfg, spec(specs, 'endpoint'), rows[1])).toBe('POST orders.store');
     expect(facetValue(cfg, spec(specs, 'endpoint'), rows[4])).toBe('');
   });
 
@@ -104,7 +104,7 @@ describe('facetValue', () => {
 
 describe('computeFacet', () => {
   it('counts values, most frequent first, and the rows missing the field', () => {
-    const f = computeFacet(cfg, spec(facetSpecs(cfg, rows, []), 'tenant'), rows);
+    const f = computeFacet(cfg, spec(facetSpecs(cfg, rows, []), 'account'), rows);
     expect(f.values).toEqual([
       { value: '35', count: 3 },
       { value: '7', count: 1 },
@@ -115,7 +115,7 @@ describe('computeFacet', () => {
 
   it('breaks ties by value so the order is stable', () => {
     const f = computeFacet(cfg, SOURCE_FACET, rows);
-    expect(f.values.map((v) => v.value)).toEqual(['application', 'usage', 'access']);
+    expect(f.values.map((v) => v.value)).toEqual(['application', 'gateway', 'access']);
   });
 });
 
@@ -155,19 +155,19 @@ describe('stored facet paths', () => {
 // A Saved Query ending in `fields` returns its columns, not @message: no parsed
 // entry and no Log Source on the row.
 const projected = prepare([
-  { '@timestamp': '2026-12-11 10:00:00.000', level_name: 'ERROR', message: 'Payment declined', 'extra.tenantId': '35', 'extra.request_id': 'r1', 'extra.kind': 'WEB' },
-  { '@timestamp': '2026-12-11 10:00:01.000', level_name: 'ERROR', message: 'Payment declined', 'extra.tenantId': '7', 'extra.request_id': 'r2', 'extra.kind': 'TASK' },
-  { '@timestamp': '2026-12-11 10:00:02.000', level_name: 'CRITICAL', message: 'Out of memory', 'extra.request_id': 'r3', 'extra.kind': 'TASK' },
+  { '@timestamp': '2026-12-11 10:00:00.000', level_name: 'ERROR', message: 'Payment declined', 'ctx.account_id': '35', 'ctx.request_id': 'r1', 'ctx.kind': 'WEB' },
+  { '@timestamp': '2026-12-11 10:00:01.000', level_name: 'ERROR', message: 'Payment declined', 'ctx.account_id': '7', 'ctx.request_id': 'r2', 'ctx.kind': 'TASK' },
+  { '@timestamp': '2026-12-11 10:00:02.000', level_name: 'CRITICAL', message: 'Out of memory', 'ctx.request_id': 'r3', 'ctx.kind': 'TASK' },
 ]);
 
 describe('facets of projected rows (a query ending in fields)', () => {
   it('reads a Canonical Field from the column named after one of its paths', () => {
-    const tenant = computeFacet(cfg, spec(facetSpecs(cfg, projected, []), 'tenant'), projected);
-    expect(tenant.values).toEqual([
+    const account = computeFacet(cfg, spec(facetSpecs(cfg, projected, []), 'account'), projected);
+    expect(account.values).toEqual([
       { value: '35', count: 1 },
       { value: '7', count: 1 },
     ]);
-    expect(tenant.missing).toBe(1);
+    expect(account.missing).toBe(1);
   });
 
   it('offers the level from its column', () => {
@@ -179,10 +179,10 @@ describe('facets of projected rows (a query ending in fields)', () => {
   it('offers every other projected column, but not timestamps, request ids or columns a Canonical Field covers', () => {
     const keys = facetSpecs(cfg, projected, []).map((s) => s.key);
     expect(keys).toContain('message');
-    expect(keys).toContain('extra.kind');
+    expect(keys).toContain('ctx.kind');
     expect(keys).not.toContain('@timestamp');
-    expect(keys).not.toContain('extra.request_id');
-    expect(keys).not.toContain('extra.tenantId');
+    expect(keys).not.toContain('ctx.request_id');
+    expect(keys).not.toContain('ctx.account_id');
     const message = spec(facetSpecs(cfg, projected, []), 'message');
     expect(message).toMatchObject({ label: 'message', kind: 'raw' });
     expect(message.removable).toBeFalsy();
@@ -212,9 +212,9 @@ describe('withStepSource', () => {
   });
 
   it('leaves rows alone when the step reads several Log Sources, or the row has its own', () => {
-    expect(withStepSource(projected, ['application', 'usage'])).toBe(projected);
+    expect(withStepSource(projected, ['application', 'gateway'])).toBe(projected);
     expect(withStepSource(projected, [])).toBe(projected);
-    expect(withStepSource(rows, ['application'])[0].source).toBe('usage');
+    expect(withStepSource(rows, ['application'])[0].source).toBe('gateway');
   });
 });
 
@@ -230,8 +230,8 @@ describe('showsFacets', () => {
 
 describe('facets of projected rows with a known Log Source', () => {
   it('read only that source’s path for a Canonical Field', () => {
-    const usageOnly = withStepSource(prepare([{ 'extra.tenantId': '35', TenantId: '9' }]), ['usage']);
-    const tenant = computeFacet(cfg, spec(facetSpecs(cfg, usageOnly, []), 'tenant'), usageOnly);
-    expect(tenant.values).toEqual([{ value: '9', count: 1 }]);
+    const gatewayOnly = withStepSource(prepare([{ 'ctx.account_id': '35', accountId: '9' }]), ['gateway']);
+    const account = computeFacet(cfg, spec(facetSpecs(cfg, gatewayOnly, []), 'account'), gatewayOnly);
+    expect(account.values).toEqual([{ value: '9', count: 1 }]);
   });
 });

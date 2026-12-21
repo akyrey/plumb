@@ -13,10 +13,10 @@ func TestTemplateOf(t *testing.T) {
 	tests := map[string]string{
 		"Order 1234 paid": "Order <*> paid",
 		"job 0b5e4c6a-1f6e-4a39-9a0e-7c1b2f9d0e11 done in 35ms": "job <*> done in <*>",
-		"status=500 for api.v1.orders.store":                    "status=<*> for api.v1.orders.store",
+		"status=500 for /v1/orders":                             "status=<*> for /v1/orders",
 		"retry req_8f2c91 after v2":                             "retry <*> after v2",
 		"  spaced   out  ":                                      "spaced out",
-		`{"tenantId":35,"kind":"WEB"}`:                          `{"tenantId":<*>,"kind":"WEB"}`,
+		`{"account_id":35,"context":"WEB"}`:                     `{"account_id":<*>,"context":"WEB"}`,
 		"no variables here":                                     "no variables here",
 		"":                                                      "",
 	}
@@ -73,7 +73,7 @@ func TestPatternCommandNeedsField(t *testing.T) {
 // list the entries of the top pattern with the regex filter the UI builds.
 func TestPatternDrillDown(t *testing.T) {
 	_, c, svc := setup(t)
-	in := query.Input{Text: "filter level >= 400\n| pattern message\n| sort @sampleCount desc", Sources: []string{"application"}}
+	in := query.Input{Text: "filter level = \"error\"\n| pattern message\n| sort @sampleCount desc", Sources: []string{"application"}}
 	q, err := c.Compile(in)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestPatternDrillDown(t *testing.T) {
 
 	// patternRegex in web/src/lib/patterns.ts, for a template with no metacharacters.
 	re := "^\\s*" + strings.ReplaceAll(strings.ReplaceAll(regexpQuote(top["@pattern"]), "<\\*>", ".*?"), " ", "\\s+") + "\\s*$"
-	eq, err := c.Compile(query.Input{Text: "filter level >= 400\n| filter message like /" + re + "/\n| sort @timestamp desc", Sources: []string{"application"}})
+	eq, err := c.Compile(query.Input{Text: "filter level = \"error\"\n| filter message like /" + re + "/\n| sort @timestamp desc", Sources: []string{"application"}})
 	if err != nil {
 		t.Fatal(err)
 	}

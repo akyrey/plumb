@@ -1,4 +1,4 @@
-// Tenant / Integrator profiles (docs/DECISIONS.md D55): the profile step,
+// Profiles (docs/DECISIONS.md D55): the profile step,
 // adding up its query's rows into totals, top Endpoints and counterparts,
 // its trend and exceptions, and the steps every figure drills into. Pure
 // functions only.
@@ -29,7 +29,7 @@ export interface Totals extends Counts {
 }
 
 export interface ProfileEndpoint extends Counts {
-  /** "GET api.v1.categories.index": the endpoint Canonical Field's value. */
+  /** "GET /v1/categories": the endpoint Canonical Field's value. */
   endpoint: string;
   parts: Record<string, string>;
 }
@@ -39,7 +39,7 @@ export interface CounterpartValue extends Counts {
   value: string;
 }
 
-/** Another profiled field's values: the Integrators of a Tenant, the Tenants of an Integrator. */
+/** Another profiled field's values: the API keys seen with an account, the accounts seen with an API key. */
 export interface Counterpart {
   field: string;
   values: CounterpartValue[];

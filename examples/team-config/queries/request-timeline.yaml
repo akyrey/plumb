@@ -1,5 +1,5 @@
 name: Request timeline
-description: Everything one Request produced, across access, usage and application logs, including its queued jobs.
+description: Everything one Request produced, across access, gateway and application logs, including its background jobs.
 tags: [requests]
 view: timeline
 params:

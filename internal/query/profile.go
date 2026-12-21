@@ -17,7 +17,7 @@ const MaxProfileExceptions = 20
 var errNoProfiles = errors.New("no profiles: add a board or a profiles section to plumb.yaml (see docs/DECISIONS.md D55)")
 
 // Profile returns a profile's main query (D55): Requests, errors and server
-// errors of one Tenant or Integrator, per Endpoint and per value of every
+// errors of one profiled value (an account, an API key), per Endpoint and per value of every
 // other profiled field, from the profile's Log Source. One query gives the
 // totals, the top Endpoints and the counterparts; the browser adds them up.
 func (c *Compiler) Profile(in Input) (string, error) {

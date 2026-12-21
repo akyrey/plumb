@@ -96,7 +96,7 @@ describe('hitTest', () => {
   });
 
   it('picks a Job attempt over the ticks at its edges when stacked', () => {
-    const edge = { t: 300, row: 1, source: 'application', app: 'a', level: 200, message: 'job.processing', lane: 'a|job:j' };
+    const edge = { t: 300, row: 1, source: 'application', app: 'a', level: 200, message: 'job.started', lane: 'a|job:j' };
     const withEdge = tl(req('A', 0, 1000, { jobs, ticks: [...req('A', 0, 1000).ticks, edge] }), req('B', 0, 1000));
     const l = layoutTimeline(withEdge, { order: ['A', 'B'], align: 'absolute', geometry });
     const track = l.rows[0].tracks.jobs[0];
@@ -135,11 +135,11 @@ describe('rowHttp', () => {
   const row = (key: string) => ({ key, label: '', requestId: 'A', lane: key, y: 0, height: 20, origin: 0, tracks: { ticks: { y: 0, h: 0 }, http: { y: 0, h: 0 }, jobs: [] } });
 
   it('draws an exact span in its source lane and an inferred one in the first WEB lane only', () => {
-    const r = req('A', 0, 1, { http: [exact, inferred], lanes: ['a|src:access', 'a|src:usage', 'b|web:application', 'b|web:usage'].map(lane) });
+    const r = req('A', 0, 1, { http: [exact, inferred], lanes: ['a|src:access', 'a|src:gateway', 'b|web:application', 'b|web:gateway'].map(lane) });
     expect(rowHttp(r, row('a|src:access'), 'access')).toEqual([exact]);
     expect(rowHttp(r, row('b|web:application'), 'access')).toEqual([inferred]);
-    expect(rowHttp(r, row('b|web:usage'), 'access')).toEqual([]);
-    expect(rowHttp(r, row('a|src:usage'), 'access')).toEqual([]);
+    expect(rowHttp(r, row('b|web:gateway'), 'access')).toEqual([]);
+    expect(rowHttp(r, row('a|src:gateway'), 'access')).toEqual([]);
   });
 
   it('draws an exact span in the WEB lane when its source carries an execution context', () => {

@@ -22,8 +22,8 @@ func translator(t *testing.T) *Translator {
 
 func TestSelector(t *testing.T) {
 	tests := map[string]string{
-		"extra.request_id": "$.extra.request_id",
-		"a.0.b":            "$.a[0].b",
+		"error.type": "$.error.type",
+		"a.0.b":      "$.a[0].b",
 	}
 	for in, want := range tests {
 		if got, ok := selector(in); !ok || got != want {
@@ -50,35 +50,36 @@ func TestTranslate(t *testing.T) {
 			wantPattern: "",
 		},
 		{
-			name:        "usage source plus tenant",
-			sources:     []string{"usage"},
-			filters:     []fields.Filter{{Field: "tenant", Op: fields.OpEq, Values: []string{"35"}}},
-			wantPattern: `{ (($.type = "api_usage")) && ($.TenantId = 35 || $.TenantId = "35") }`,
-		},
-		{
-			name:        "access prefix rule",
+			name:        "access source plus status",
 			sources:     []string{"access"},
-			wantPattern: `{ (($.logger = "http.log.access*")) }`,
+			filters:     []fields.Filter{{Field: "status", Op: fields.OpEq, Values: []string{"500"}}},
+			wantPattern: `{ (($.log_type = "access")) && ($.status = 500 || $.status = "500") }`,
 		},
 		{
-			name:        "application source uses present: dropped",
+			name:        "application prefix rule plus account",
 			sources:     []string{"application"},
-			filters:     []fields.Filter{{Field: "execution_context", Op: fields.OpNeq, Values: []string{"TASK"}}},
-			wantPattern: `{ ($.extra.kind != "TASK") }`,
-			wantDropped: []string{"Log Source restriction (application)"},
+			filters:     []fields.Filter{{Field: "account", Op: fields.OpEq, Values: []string{"35"}}},
+			wantPattern: `{ (($.logger = "app.*")) && ($.account_id = 35 || $.account_id = "35") }`,
 		},
 		{
-			name:        "request id skips hyphenated access path",
+			name:        "gateway source uses present: dropped",
+			sources:     []string{"gateway"},
+			filters:     []fields.Filter{{Field: "api_key", Op: fields.OpNeq, Values: []string{"k1"}}},
+			wantPattern: `{ ($.apiKeyId != "k1") }`,
+			wantDropped: []string{"Log Source restriction (gateway)"},
+		},
+		{
+			name:        "request id across sources",
 			filters:     []fields.Filter{{Field: "request_id", Op: fields.OpIn, Values: []string{"a", "b"}}},
-			wantPattern: `{ ($.requestId = "a" || $.requestId = "b" || $.extra.request_id = "a" || $.extra.request_id = "b") }`,
+			wantPattern: `{ ($.request_id = "a" || $.request_id = "b" || $.requestId = "a" || $.requestId = "b") }`,
 		},
 		{
 			name:        "composite and raw",
-			sources:     []string{"usage"},
-			filters:     []fields.Filter{{Field: "endpoint", Op: fields.OpEq, Values: []string{"GET api.x"}}, {Field: "status", Raw: true, Op: fields.OpEq, Values: []string{"500"}}},
+			sources:     []string{"gateway"},
+			filters:     []fields.Filter{{Field: "endpoint", Op: fields.OpEq, Values: []string{"GET /v1/x"}}, {Field: "status", Raw: true, Op: fields.OpEq, Values: []string{"500"}}},
 			body:        true,
-			wantPattern: `{ (($.type = "api_usage")) && (($.method = "GET") && ($.route = "api.x")) && ($.status = 500) }`,
-			wantDropped: []string{"conditions written in the query text"},
+			wantPattern: `{ (($.httpMethod = "GET") && ($.resourcePath = "/v1/x")) && ($.status = 500) }`,
+			wantDropped: []string{"Log Source restriction (gateway)", "conditions written in the query text"},
 		},
 		{
 			name:        "untranslatable raw path",

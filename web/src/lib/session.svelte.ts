@@ -493,7 +493,7 @@ class Session {
 
   // ------------------------------------------------------------ profiles (D55)
 
-  /** Opens the profile of one Tenant, Integrator or other profiled field's value, in a new tab. */
+  /** Opens the profile of one profiled field's value, in a new tab. */
   openProfile(field: string, value: string) {
     if (!this.trail || !value || !Profile.canProfile(this.cfg, field)) return;
     this.openTrail(T.newTrail(this.trail.ctx, Profile.profileStep(this.cfg, field, value)));

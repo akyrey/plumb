@@ -18,7 +18,7 @@ func TestLoadExampleConfig(t *testing.T) {
 	if cfg.LogGroupPattern != "/{env}/services/{app}" {
 		t.Errorf("pattern = %q", cfg.LogGroupPattern)
 	}
-	if got := cfg.SourceNames(); strings.Join(got, ",") != "access,usage,application" {
+	if got := cfg.SourceNames(); strings.Join(got, ",") != "access,gateway,application" {
 		t.Errorf("sources = %v", got)
 	}
 	if cfg.Guardrails.ConfirmRangeOver.Std() != 7*24*time.Hour {
@@ -31,7 +31,7 @@ func TestLoadExampleConfig(t *testing.T) {
 	if !ok || q.Params[0].Field != "request_id" {
 		t.Errorf("request-timeline not loaded correctly: %+v", q)
 	}
-	if cfg.Board == nil || cfg.Board.Source != "usage" || cfg.Board.Failing != "request-set-logs" {
+	if cfg.Board == nil || cfg.Board.Source != "gateway" || cfg.Board.Failing != "request-set-logs" {
 		t.Errorf("board = %+v", cfg.Board)
 	}
 }
@@ -162,13 +162,13 @@ func TestParseDuration(t *testing.T) {
 
 const minimalMain = `logGroupPattern: "/{env}/services/{app}"
 logSources:
-  - name: usage
+  - name: gateway
     match:
-      equals: { type: api_usage }
+      equals: { type: api_gateway }
 canonicalFields:
   request_id:
     paths:
-      usage: requestId
+      gateway: requestId
 `
 
 func writeConfig(t *testing.T, main string, queries map[string]string) string {

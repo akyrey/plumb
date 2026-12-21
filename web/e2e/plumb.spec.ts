@@ -61,7 +61,7 @@ test('drills from errors by endpoint into the failing requests logs', async ({ p
   await expect(table).toContainText('errors');
 
   // Click a route value in the first row and follow the declared follow-up.
-  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^api\.v1\./ }).click();
+  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^\/v1\// }).click();
   const menu = page.getByTestId('value-menu');
   await expect(menu).toBeVisible();
   await menu.getByRole('menuitem', { name: /Logs of these failing requests/ }).click();
@@ -69,7 +69,7 @@ test('drills from errors by endpoint into the failing requests logs', async ({ p
   await expect(page.getByTestId('filters')).toContainText('Request Set', { timeout: 15_000 });
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
   await expect(table).toContainText('application', { timeout: 15_000 });
-  await expect(table).toContainText('usage');
+  await expect(table).toContainText('gateway');
   await expect(table).toContainText('access');
 
   // Back to the first step through the Trail.
@@ -198,7 +198,7 @@ test('adds, edits and removes Log Sources in the team config', async ({ page }) 
   const dialog = page.getByTestId('team-config');
   const newSource = dialog.getByTestId('cfg-source-new');
 
-  await newSource.fill('usage');
+  await newSource.fill('gateway');
   await dialog.getByTestId('cfg-source-add').click();
   await expect(dialog.getByTestId('cfg-source-problem')).toContainText('already a Log Source');
 
@@ -210,23 +210,23 @@ test('adds, edits and removes Log Sources in the team config', async ({ page }) 
   await dialog.getByLabel('Field of condition 1 of jobs').fill('job_id');
   await dialog.getByLabel('Test of condition 1 of jobs').selectOption('present');
   await dialog.getByLabel('Label of jobs').fill('Jobs');
-  await dialog.getByLabel('Label of usage').fill('Usage (e2e)');
+  await dialog.getByLabel('Label of gateway').fill('Gateway (e2e)');
   await dialog.getByTestId('cfg-save').click();
   await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
 
   await dialog.getByTestId('cfg-tab-file').click();
   await expect(dialog.getByTestId('cfg-file')).toHaveValue(/- name: jobs\n\s+label: Jobs\n\s+match:\n\s+present: \[job_id\]/);
-  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/label: Usage \(e2e\)/);
+  await expect(dialog.getByTestId('cfg-file')).toHaveValue(/label: Gateway \(e2e\)/);
   await dialog.getByTestId('cfg-tab-settings').click();
 
-  // Canonical Fields still map usage: the server refuses to drop it.
-  await dialog.getByRole('button', { name: 'Remove usage' }).click();
+  // Canonical Fields still map gateway: the server refuses to drop it.
+  await dialog.getByRole('button', { name: 'Remove gateway' }).click();
   await dialog.getByTestId('cfg-save').click();
-  await expect(dialog.getByTestId('cfg-save-error')).toContainText('unknown Log Source "usage"');
+  await expect(dialog.getByTestId('cfg-save-error')).toContainText('unknown Log Source "gateway"');
 
   await dialog.getByTestId('cfg-tab-settings').click(); // reload from the file
   await dialog.getByRole('button', { name: 'Remove jobs' }).click();
-  await dialog.getByLabel('Label of usage').fill('Usage');
+  await dialog.getByLabel('Label of gateway').fill('Gateway');
   await dialog.getByTestId('cfg-save').click();
   await expect(page.getByText('Saved plumb.yaml')).toBeVisible();
   await expect(dialog.getByLabel('Label of jobs')).toHaveCount(0);
@@ -239,12 +239,12 @@ test('picks Log Sources from a dropdown in the query editor and Live Tail', asyn
   await button.click();
   const list = page.getByTestId('sources-list');
   await list.getByRole('checkbox', { name: 'Access' }).uncheck();
-  await expect(button).toHaveText(/Usage, Application/);
+  await expect(button).toHaveText(/Gateway, Application/);
   await list.getByRole('checkbox', { name: 'Access' }).check();
   await expect(button).toHaveText(/All sources/);
-  await list.getByRole('button', { name: 'Show only Usage' }).click();
+  await list.getByRole('button', { name: 'Show only Gateway' }).click();
   await expect(list).toBeHidden();
-  await expect(button).toHaveText(/^Usage/);
+  await expect(button).toHaveText(/^Gateway/);
 
   await page.getByTestId('tail-toggle').click();
   const tail = page.getByTestId('live-tail');
@@ -252,7 +252,7 @@ test('picks Log Sources from a dropdown in the query editor and Live Tail', asyn
   await page.getByTestId('tail-sources-list').getByRole('checkbox', { name: 'Application' }).uncheck();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('tail-sources-list')).toBeHidden();
-  await expect(tail.getByTestId('tail-sources-button')).toHaveText(/Access, Usage/);
+  await expect(tail.getByTestId('tail-sources-button')).toHaveText(/Access, Gateway/);
 });
 
 test('saves the current query as a Saved Query', async ({ page }) => {
@@ -267,14 +267,14 @@ test('saves the current query as a Saved Query', async ({ page }) => {
 
 test('fills variables typed into a query, guessing their type', async ({ page }) => {
   await writeQuery(page);
-  await page.getByTestId('query-text').fill('filter {{tenant}} and status >= {{min_status}}\n| stats count(*) as n by route');
+  await page.getByTestId('query-text').fill('filter {{account}} and status >= {{min_status}}\n| stats count(*) as n by route');
 
-  const tenant = page.getByTestId('param-tenant');
+  const account = page.getByTestId('param-account');
   const minStatus = page.getByTestId('param-min_status');
-  await expect(tenant.getByLabel('Type of tenant')).toHaveValue('field:tenant');
+  await expect(account.getByLabel('Type of account')).toHaveValue('field:account');
   await expect(minStatus.getByLabel('Type of min_status')).toHaveValue('int');
 
-  await tenant.getByRole('textbox').fill('7');
+  await account.getByRole('textbox').fill('7');
   await minStatus.getByRole('textbox').fill('400');
   await page.getByRole('button', { name: 'Show generated query' }).click();
   const compiled = page.locator('.compiled pre');
@@ -282,22 +282,22 @@ test('fills variables typed into a query, guessing their type', async ({ page })
   await expect(compiled).not.toContainText('{{');
 
   // Changing the type is remembered and used by the next compile.
-  await tenant.getByLabel('Type of tenant').selectOption('string');
+  await account.getByLabel('Type of account').selectOption('string');
   await page.getByRole('button', { name: 'Hide generated query' }).click();
   await page.getByRole('button', { name: 'Show generated query' }).click();
   await expect(compiled).toContainText('filter "7" and status >= 400');
 
-  await tenant.getByLabel('Type of tenant').selectOption('field:tenant');
+  await account.getByLabel('Type of account').selectOption('field:account');
   await page.getByTestId('run').click();
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
 
   // Saving keeps the declarations, so the Saved Query opens with its inputs.
   await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save as Saved Query' });
-  await dialog.getByLabel('Name', { exact: true }).fill('E2E tenant errors');
+  await dialog.getByLabel('Name', { exact: true }).fill('E2E account errors');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await page.getByTestId('saved-queries').getByRole('button', { name: 'E2E tenant errors' }).click();
-  await expect(page.getByTestId('param-tenant').getByLabel('Type of tenant')).toHaveValue('field:tenant');
+  await page.getByTestId('saved-queries').getByRole('button', { name: 'E2E account errors' }).click();
+  await expect(page.getByTestId('param-account').getByLabel('Type of account')).toHaveValue('field:account');
   await expect(page.getByTestId('param-min_status').getByLabel('Type of min_status')).toHaveValue('int');
 });
 
@@ -463,7 +463,7 @@ test('stacks the Requests of a Request Set and drills into one', async ({ page }
   await page.getByTestId('range-pop').getByRole('button', { name: '3d', exact: true }).click();
   await openSaved(page, 'Server errors by endpoint');
   const table = page.getByTestId('results-table');
-  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^api\.v1\./ }).click();
+  await table.locator('.row:not(.head)').first().getByRole('button', { name: /^\/v1\// }).click();
   await page.getByTestId('value-menu').getByRole('menuitem', { name: /Logs of these failing requests/ }).click();
 
   const panel = page.getByTestId('timeline-panel');
@@ -498,7 +498,7 @@ test('filters on a value picked from the field facets', async ({ page }) => {
 
 test('groups Application errors by message pattern and lists one pattern’s entries', async ({ page }) => {
   await openSaved(page, 'Application errors');
-  // Application-only: the Laravel message is the default field.
+  // Application-only: its message column is the default field.
   await expect(page.getByTestId('pattern-field')).toHaveValue('message');
   // The raw JSON line has ids and timestamps to turn into tokens, and braces and quotes to escape.
   await page.getByTestId('pattern-field').selectOption('@message');
@@ -548,7 +548,7 @@ test('explores Jobs per name, drills into stuck ones and opens a Request Timelin
 
   await page.getByTestId('jobs-runs').getByTestId('job-run').first().click();
   await expect(page.getByTestId('timeline-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('timeline-panel')).toContainText('job.processing');
+  await expect(page.getByTestId('timeline-panel')).toContainText('job.started');
 });
 
 test('opens Saved Queries and looks up a pasted value from the command palette', async ({ page }) => {
@@ -556,16 +556,16 @@ test('opens Saved Queries and looks up a pasted value from the command palette',
   await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
   const before = await tabs.count();
 
-  // ⌘K / Ctrl+K, then a number: its integer fields come first; pick the Tenant.
+  // ⌘K / Ctrl+K, then a number: its integer fields come first; pick the Account.
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByTestId('palette');
   await expect(palette).toBeVisible();
   await page.getByTestId('palette-input').fill('35');
   await expect(palette.getByTestId('palette-item').first()).toContainText(' = 35');
-  await palette.getByTestId('palette-item').filter({ hasText: 'Tenant = 35' }).click();
+  await palette.getByTestId('palette-item').filter({ hasText: 'Account = 35' }).click();
   await expect(palette).toBeHidden();
   await expect(tabs).toHaveCount(before + 1);
-  await expect(page.getByTestId('filters')).toContainText('Tenant = 35');
+  await expect(page.getByTestId('filters')).toContainText('Account = 35');
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
 
   // The header button, then a Saved Query by name, picked with the arrow keys.
@@ -590,19 +590,19 @@ test('shows facets for a Saved Query ending in fields and filters on one', async
   await openSaved(page, 'Application errors');
   const facets = page.getByTestId('facets');
   await expect(facets).toBeVisible();
-  await expect(facets.getByTestId('facet-level_name')).toContainText('Level');
+  await expect(facets.getByTestId('facet-level')).toContainText('Level');
   await expect(facets.getByTestId('facet-message')).toBeVisible();
   // One Log Source on the step: its rows are attributed to it.
   await expect(facets.getByTestId(`facet-@source`)).toContainText('application');
 
-  const tenant = facets.getByTestId('facet-tenant');
-  const first = tenant.locator('button.value').first();
+  const account = facets.getByTestId('facet-account');
+  const first = account.locator('button.value').first();
   const value = (await first.locator('.name').innerText()).trim();
   await first.click();
   await page.getByTestId('value-menu').getByRole('menuitem', { name: 'Filter: = this value' }).click();
-  await expect(page.getByTestId('filters')).toContainText(`Tenant = ${value}`);
-  await expect(tenant.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
-  await expect(tenant).toContainText(value);
+  await expect(page.getByTestId('filters')).toContainText(`Account = ${value}`);
+  await expect(account.locator('button.value')).toHaveCount(1, { timeout: 15_000 });
+  await expect(account).toContainText(value);
 });
 
 test('filters Live Tail locally from a facet without restarting the stream', async ({ page }) => {
@@ -642,10 +642,10 @@ test('filters Live Tail locally from a facet without restarting the stream', asy
   await expect(sources.locator('button.value')).not.toHaveCount(1);
 });
 
-test('compares a step with a Baseline: new exceptions, a link that keeps it, and an overlaid chart', async ({ page }) => {
+test('compares a step with a Baseline: new error types, a link that keeps it, and an overlaid chart', async ({ page }) => {
   // The demo's production has an incident in its last hour that the hour before lacks.
   await page.getByTestId('env-select').selectOption('production');
-  await openSaved(page, 'Exceptions by class');
+  await openSaved(page, 'Errors by type');
   const select = page.getByTestId('compare-select');
   await expect(page.getByTestId('compare-table')).toHaveCount(0);
 
@@ -653,9 +653,9 @@ test('compares a step with a Baseline: new exceptions, a link that keeps it, and
   const table = page.getByTestId('compare-table');
   await expect(table).toBeVisible({ timeout: 15_000 });
   const added = table.locator('[data-testid="compare-row"][data-status="new"]');
-  await expect(added.filter({ hasText: 'InventoryTimeoutException' })).toHaveCount(1);
+  await expect(added.filter({ hasText: 'InventoryTimeoutError' })).toHaveCount(1);
   // Biggest change first, so the incident leads.
-  await expect(table.getByTestId('compare-row').first()).toContainText('InventoryTimeoutException');
+  await expect(table.getByTestId('compare-row').first()).toContainText('InventoryTimeoutError');
   // The Baseline is a second billed query: its bytes show next to the step's.
   await expect(page.getByTestId('compare-status')).toContainText('scanned');
 
@@ -674,37 +674,37 @@ test('compares a step with a Baseline: new exceptions, a link that keeps it, and
   await expect(page.getByTestId('series')).toContainText('errors (baseline)', { timeout: 15_000 });
 });
 
-test('opens a Tenant profile from the command palette and drills into its figures', async ({ page }) => {
+test('opens an Account profile from the command palette and drills into its figures', async ({ page }) => {
   const tabs = page.getByTestId('tabs').getByTestId('tab');
   await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
   const before = await tabs.count();
 
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByTestId('palette-input').fill('35');
-  await page.getByTestId('palette').getByTestId('palette-item').filter({ hasText: 'Profile of Tenant 35' }).click();
+  await page.getByTestId('palette').getByTestId('palette-item').filter({ hasText: 'Profile of Account 35' }).click();
   await expect(tabs).toHaveCount(before + 1);
 
-  // Tenant 35 is the demo's noisy one: Requests, 5xx, its Integrators and exceptions.
+  // Account 35 is the demo's noisy one: Requests, 5xx, its API keys and errors.
   const profile = page.getByTestId('profile');
-  await expect(profile).toContainText('Tenant 35');
+  await expect(profile).toContainText('Account 35');
   await expect(page.getByTestId('profile-requests')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('profile-5xx')).toContainText('%');
-  await expect(page.getByTestId('profile-counterparts')).toContainText('Integrator');
+  await expect(page.getByTestId('profile-counterparts')).toContainText('API key');
   await expect(page.getByTestId('profile-exceptions')).toBeVisible({ timeout: 15_000 });
   await expect(profile).toContainText('scanned');
 
-  // An Endpoint opens that Tenant + Endpoint's entries in a new tab.
+  // An Endpoint opens that Account + Endpoint's entries in a new tab.
   const endpoint = page.getByTestId('profile-busiest').getByTestId('profile-endpoint').first();
   const name = (await endpoint.innerText()).trim();
   await endpoint.click();
   await expect(tabs).toHaveCount(before + 2);
-  await expect(page.getByTestId('filters')).toContainText('Tenant = 35');
+  await expect(page.getByTestId('filters')).toContainText('Account = 35');
   await expect(page.getByTestId('filters')).toContainText(name);
   await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
 
-  // A Tenant value in the facets opens its profile from the value menu.
-  await page.getByTestId('facets').getByTestId('facet-tenant').locator('button.value').first().click();
+  // An Account value in the facets opens its profile from the value menu.
+  await page.getByTestId('facets').getByTestId('facet-account').locator('button.value').first().click();
   await page.getByTestId('menu-open-profile').click();
   await expect(tabs).toHaveCount(before + 3);
-  await expect(page.getByTestId('profile')).toContainText('Tenant 35');
+  await expect(page.getByTestId('profile')).toContainText('Account 35');
 });

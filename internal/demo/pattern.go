@@ -23,7 +23,7 @@ const (
 var wordRE = regexp.MustCompile(`[A-Za-z0-9_][A-Za-z0-9_.:\-]*`)
 
 // minDigitsForID is how many digits make a word starting with a letter an
-// id ("req_8f2c91"), rather than a name such as api.v1.orders.store.
+// id ("req_8f2c91"), rather than a name such as orders.store.
 const minDigitsForID = 3
 
 // isVariable reports whether a word is a value: a number,

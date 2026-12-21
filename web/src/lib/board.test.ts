@@ -18,7 +18,7 @@ import { decodeTrail, encodeTrail, newTrail } from './trail';
 
 const board: BoardConfig = {
   name: 'Endpoint health',
-  source: 'usage',
+  source: 'gateway',
   latency: { path: 'Latency', unit: 'ms' },
   trend: true,
   failing: 'request-set-logs',
@@ -30,12 +30,12 @@ const board: BoardConfig = {
 const cfg: ConfigSummary = {
   dir: '/x',
   region: 'eu-west-1',
-  sources: [{ name: 'usage', match: { equals: { type: 'api_usage' } } }],
+  sources: [{ name: 'gateway', match: { equals: { type: 'api_gateway' } } }],
   canonicalFields: {
-    http_method: { type: 'string', paths: { usage: 'method' } },
-    route: { type: 'string', paths: { usage: 'route' } },
+    http_method: { type: 'string', paths: { gateway: 'method' } },
+    route: { type: 'string', paths: { gateway: 'route' } },
     endpoint: { type: 'string', composite: ['http_method', 'route'] },
-    status: { type: 'int', paths: { usage: 'http.status-code' } },
+    status: { type: 'int', paths: { gateway: 'http.status-code' } },
   },
   guardrails: { defaultRangeMs: 3_600_000, confirmRangeOverMs: 604_800_000, requestSetCap: 200 },
   queries: [],
@@ -44,10 +44,10 @@ const cfg: ConfigSummary = {
 };
 
 const raw: Row[] = [
-  { http_method: 'GET', route: 'api.v1.categories.index', requests: '400', errors: '8', server_errors: '0', p50: '30', p95: '60', p99: '90' },
-  { http_method: 'POST', route: 'api.v1.orders.store', requests: '100', errors: '9', server_errors: '4', p50: '300', p95: '900.5', p99: '3000' },
-  { http_method: 'GET', route: 'api.v1.rare', requests: '3', errors: '3', server_errors: '3', p50: '5000', p95: '5000', p99: '5000' },
-  { http_method: 'GET', route: 'api.v1.no.latency', requests: '20', errors: '0', server_errors: '0', p50: '', p95: '', p99: '' },
+  { http_method: 'GET', route: 'categories.index', requests: '400', errors: '8', server_errors: '0', p50: '30', p95: '60', p99: '90' },
+  { http_method: 'POST', route: 'orders.store', requests: '100', errors: '9', server_errors: '4', p50: '300', p95: '900.5', p99: '3000' },
+  { http_method: 'GET', route: 'rare', requests: '3', errors: '3', server_errors: '3', p50: '5000', p95: '5000', p99: '5000' },
+  { http_method: 'GET', route: 'no.latency', requests: '20', errors: '0', server_errors: '0', p50: '', p95: '', p99: '' },
 ];
 
 function row(rows: EndpointRow[], route: string): EndpointRow {
@@ -59,8 +59,8 @@ function row(rows: EndpointRow[], route: string): EndpointRow {
 describe('toEndpointRows', () => {
   it('names the Endpoint by method and route and derives the rates', () => {
     const rows = toEndpointRows(raw, board);
-    const orders = row(rows, 'api.v1.orders.store');
-    expect(orders.endpoint).toBe('POST api.v1.orders.store');
+    const orders = row(rows, 'orders.store');
+    expect(orders.endpoint).toBe('POST orders.store');
     expect(orders.requests).toBe(100);
     expect(orders.serverErrors).toBe(4);
     expect(orders.clientErrors).toBe(5);
@@ -71,8 +71,8 @@ describe('toEndpointRows', () => {
 
   it('converts seconds to milliseconds and keeps missing latency empty', () => {
     const rows = toEndpointRows(raw, { ...board, latency: { path: 'd', unit: 's' } });
-    expect(row(rows, 'api.v1.categories.index').p50).toBe(30_000);
-    expect(row(rows, 'api.v1.no.latency').p99).toBeNull();
+    expect(row(rows, 'categories.index').p50).toBe(30_000);
+    expect(row(rows, 'no.latency').p99).toBeNull();
   });
 
   it('uses the endpoint column itself when the field is not composite', () => {
@@ -85,17 +85,17 @@ describe('breaches', () => {
   const rows = toEndpointRows(raw, board);
 
   it('flags every figure over its threshold', () => {
-    expect(breaches(row(rows, 'api.v1.orders.store'), board)).toEqual(['serverErrorPct', 'p95', 'p99']);
-    expect(breaches(row(rows, 'api.v1.categories.index'), board)).toEqual([]);
+    expect(breaches(row(rows, 'orders.store'), board)).toEqual(['serverErrorPct', 'p95', 'p99']);
+    expect(breaches(row(rows, 'categories.index'), board)).toEqual([]);
   });
 
   it('never flags an Endpoint with fewer Requests than minRequests', () => {
-    expect(breaches(row(rows, 'api.v1.rare'), board)).toEqual([]);
-    expect(breaches(row(rows, 'api.v1.rare'), { ...board, minRequests: 0 })).toEqual(['serverErrorPct', 'p95', 'p99']);
+    expect(breaches(row(rows, 'rare'), board)).toEqual([]);
+    expect(breaches(row(rows, 'rare'), { ...board, minRequests: 0 })).toEqual(['serverErrorPct', 'p95', 'p99']);
   });
 
   it('ignores thresholds that are not set', () => {
-    expect(breaches(row(rows, 'api.v1.orders.store'), { ...board, thresholds: {} })).toEqual([]);
+    expect(breaches(row(rows, 'orders.store'), { ...board, thresholds: {} })).toEqual([]);
   });
 });
 
@@ -104,13 +104,13 @@ describe('sortEndpoints', () => {
 
   it('sorts by a figure, empty values last either way', () => {
     const routes = (s: EndpointRow[]) => s.map((r) => r.parts.route);
-    expect(routes(sortEndpoints(rows, { key: 'p99', desc: true }))).toEqual(['api.v1.rare', 'api.v1.orders.store', 'api.v1.categories.index', 'api.v1.no.latency']);
-    expect(routes(sortEndpoints(rows, { key: 'p99', desc: false }))).toEqual(['api.v1.categories.index', 'api.v1.orders.store', 'api.v1.rare', 'api.v1.no.latency']);
+    expect(routes(sortEndpoints(rows, { key: 'p99', desc: true }))).toEqual(['rare', 'orders.store', 'categories.index', 'no.latency']);
+    expect(routes(sortEndpoints(rows, { key: 'p99', desc: false }))).toEqual(['categories.index', 'orders.store', 'rare', 'no.latency']);
   });
 
   it('sorts by Endpoint name and does not touch its input', () => {
     const before = rows.map((r) => r.endpoint);
-    expect(sortEndpoints(rows, { key: 'endpoint', desc: false })[0].endpoint).toBe('GET api.v1.categories.index');
+    expect(sortEndpoints(rows, { key: 'endpoint', desc: false })[0].endpoint).toBe('GET categories.index');
     expect(rows.map((r) => r.endpoint)).toEqual(before);
   });
 
@@ -164,7 +164,7 @@ describe('steps', () => {
   it('a board step survives a link', () => {
     const step = { ...boardStep(board), boardSort: 'p95:desc' };
     expect(step.mode).toBe('board');
-    expect(step.sources).toEqual(['usage']);
+    expect(step.sources).toEqual(['gateway']);
     const t = newTrail({ env: 'staging', apps: [], range: { kind: 'relative', ms: 3_600_000 } }, step);
     expect(decodeTrail(encodeTrail(t))?.steps[0]).toEqual(step);
   });
@@ -178,15 +178,15 @@ describe('steps', () => {
   it('lists an Endpoint’s entries in the board source', () => {
     const step = endpointEntriesStep(board, orders);
     expect(step.mode).toBe('query');
-    expect(step.sources).toEqual(['usage']);
-    expect(step.filters).toEqual([{ field: 'endpoint', op: 'eq', values: ['POST api.v1.orders.store'] }]);
-    expect(step.label).toBe('POST api.v1.orders.store');
+    expect(step.sources).toEqual(['gateway']);
+    expect(step.filters).toEqual([{ field: 'endpoint', op: 'eq', values: ['POST orders.store'] }]);
+    expect(step.label).toBe('POST orders.store');
   });
 
   it('lists an Endpoint’s failing Requests by the status Canonical Field', () => {
     const step = failingRequestsStep(cfg, board, orders);
     expect(step.text).toBe('filter `http.status-code` >= 500\n| sort @timestamp desc');
-    expect(step.filters).toEqual([{ field: 'endpoint', op: 'eq', values: ['POST api.v1.orders.store'] }]);
-    expect(step.label).toBe('POST api.v1.orders.store · 5xx');
+    expect(step.filters).toEqual([{ field: 'endpoint', op: 'eq', values: ['POST orders.store'] }]);
+    expect(step.label).toBe('POST orders.store · 5xx');
   });
 });

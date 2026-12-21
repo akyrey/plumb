@@ -19,7 +19,7 @@ const maxPercent = 100
 // writes one entry per Request (see docs/adr/0006).
 type Board struct {
 	Name string `yaml:"name" json:"name"`
-	// Source is the Log Source with one entry per Request (Usage).
+	// Source is the Log Source with one entry per Request (an API gateway log, say).
 	Source string `yaml:"source" json:"source"`
 	// Latency is the Request's duration in that source.
 	Latency DurationPath `yaml:"latency" json:"latency"`

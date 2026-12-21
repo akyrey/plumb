@@ -39,16 +39,16 @@ func hasValue(rows []insights.Row, col, want string) bool {
 // production never does.
 func TestDemoDiffersForCompare(t *testing.T) {
 	_, _, svc := setup(t)
-	const byClass = "filter ispresent(context.exception.class) | stats count(*) as count by context.exception.class"
+	const byClass = "filter ispresent(error.type) | stats count(*) as count by error.type"
 	const byPattern = "pattern message"
 	tests := []struct {
 		name, query, env, col, value string
 		from, to                     time.Duration
 		want                         bool
 	}{
-		{"exception in production's last hour", byClass, "production", "context.exception.class", incidentException, time.Hour, 0, true},
-		{"no exception in production's hour before", byClass, "production", "context.exception.class", incidentException, 2 * time.Hour, time.Hour, false},
-		{"no exception in staging", byClass, "staging", "context.exception.class", incidentException, time.Hour, 0, false},
+		{"exception in production's last hour", byClass, "production", "error.type", incidentException, time.Hour, 0, true},
+		{"no exception in production's hour before", byClass, "production", "error.type", incidentException, 2 * time.Hour, time.Hour, false},
+		{"no exception in staging", byClass, "staging", "error.type", incidentException, time.Hour, 0, false},
 		{"timeout pattern in production's last hour", byPattern, "production", colPattern, incidentPattern, time.Hour, 0, true},
 		{"no timeout pattern the day before", byPattern, "production", colPattern, incidentPattern, 25 * time.Hour, 24 * time.Hour, false},
 		{"feature flag pattern in staging", byPattern, "staging", colPattern, stagingPattern, time.Hour, 0, true},
@@ -67,7 +67,7 @@ func TestDemoDiffersForCompare(t *testing.T) {
 // The incident makes the failing Endpoint's 5xx jump against the previous hour.
 func TestDemoIncidentRaisesServerErrors(t *testing.T) {
 	_, _, svc := setup(t)
-	const q = `filter status >= 500 and route = "` + incidentRoute + `" | stats count(*) as errors`
+	const q = `filter status >= 500 and resourcePath = "` + incidentRoute + `" | stats count(*) as errors`
 	last := runIn(t, svc, q, "production", time.Hour, 0)
 	before := runIn(t, svc, q, "production", 2*time.Hour, time.Hour)
 	l, b := num(t, last.Rows[0], "errors"), 0.0
