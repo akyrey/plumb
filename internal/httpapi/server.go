@@ -74,6 +74,10 @@ type Deps struct {
 	// OpenURL opens a page in the system browser. Set only by the desktop
 	// app, whose webview ignores window.open; nil in the browser.
 	OpenURL func(url string) error
+	// SaveFile asks where to save an export and writes content there,
+	// reporting false when the user cancels. Set only by the desktop app,
+	// whose webview drops <a download> clicks; nil in the browser.
+	SaveFile func(name string, content []byte) (saved bool, err error)
 	// ExtraHead is markup appended to index.html's <head>. The desktop app
 	// uses it to load its webview runtime.
 	ExtraHead string
@@ -274,6 +278,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/favourites/{id}", s.handleFavourite(true))
 	api.HandleFunc("DELETE /api/favourites/{id}", s.handleFavourite(false))
 	api.HandleFunc("POST /api/open-external", s.handleOpenExternal)
+	api.HandleFunc("POST /api/save-file", s.handleSaveFile)
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.requireToken(api))

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
-  import { aggregateColumns, download, nearestIndex, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
+  import { aggregateColumns, nearestIndex, entryColumns, formatBytes, formatCount, isEntries, prepare, toCSV, toJSON } from '../lib/results';
   import { groupByColumns, hasStats, isBinColumn } from '../lib/insightsText';
   import { parseBin, parseInsightsTime } from '../lib/time';
   import Chart from './Chart.svelte';
@@ -18,6 +18,7 @@
   import { layout } from '../lib/layout.svelte';
   import { timelineEligible } from '../lib/trail';
   import CompareBar from './CompareBar.svelte';
+  import { saveFile } from '../lib/shell';
   import CompareTable from './CompareTable.svelte';
   import { canCompare, offsetMs } from '../lib/compare';
   import { compareTable, overlaySeries } from '../lib/compareJoin';
@@ -84,10 +85,16 @@
   const facetRows = $derived(withStepSource(rows, step.sources));
   const facetNote = $derived(rows.length >= limit ? `Counts cover the ${formatCount(rows.length)} loaded rows, not all ${formatCount(matched)} matches.` : '');
 
-  function exportAs(kind: 'csv' | 'json') {
+  async function exportAs(kind: 'csv' | 'json') {
     const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
-    if (kind === 'csv') download(`plumb-${stamp}.csv`, toCSV(rows, columns), 'text/csv');
-    else download(`plumb-${stamp}.json`, toJSON(rows), 'application/json');
+    try {
+      const saved = kind === 'csv'
+        ? await saveFile(`plumb-${stamp}.csv`, toCSV(rows, columns), 'text/csv')
+        : await saveFile(`plumb-${stamp}.json`, toJSON(rows), 'application/json');
+      if (saved) session.notify(`Exported ${formatCount(rows.length)} rows as ${kind.toUpperCase()}`);
+    } catch (err) {
+      session.notify(err instanceof Error ? err.message : 'Could not export the rows', 'error');
+    }
   }
 
   async function copyQuery() {

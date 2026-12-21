@@ -156,7 +156,7 @@ func (s *desktopShell) start() {
 	}
 	// prefs.ConfigDir is the folder picked before sources existed: it
 	// becomes the saved source the first time (openTeamConfig).
-	hooks := desktopHooks{openURL: s.app.Browser.OpenURL, extraHead: wailsRuntimeTag}
+	hooks := desktopHooks{openURL: s.app.Browser.OpenURL, saveFile: s.saveFile, extraHead: wailsRuntimeTag}
 	srv, closeStore, err := newServer(context.Background(), s.flags, prefs.ConfigDir, hooks)
 	if err != nil {
 		s.quitWith(fmt.Errorf("load team config: %w", err))
@@ -277,6 +277,32 @@ func (s *desktopShell) dispatch(event string) {
 	if w := s.app.Window.Current(); w != nil {
 		w.ExecJS(dispatchJS(event))
 	}
+}
+
+// exportFileMode is the permission of a saved export: logs may hold
+// sensitive data, so only the owner can read it.
+const exportFileMode = 0o600
+
+// saveFile asks where to save an export, suggesting name, and writes
+// content there. It reports false when the user cancels the dialog.
+func (s *desktopShell) saveFile(name string, content []byte) (bool, error) {
+	dialog := s.app.Dialog.SaveFile().
+		SetFilename(name).
+		CanCreateDirectories(true)
+	if w := s.app.Window.Current(); w != nil {
+		dialog = dialog.AttachToWindow(w)
+	}
+	path, err := dialog.PromptForSingleSelection()
+	if err != nil {
+		return false, fmt.Errorf("save dialog: %w", err)
+	}
+	if path == "" {
+		return false, nil
+	}
+	if err := os.WriteFile(path, content, exportFileMode); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *desktopShell) showError(title string, err error) {

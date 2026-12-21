@@ -165,6 +165,7 @@ func serve(args []string, stdout io.Writer) error {
 // desktopHooks are what the desktop app adds to the API server.
 type desktopHooks struct {
 	openURL   func(string) error
+	saveFile  func(name string, content []byte) (bool, error)
 	extraHead string
 }
 
@@ -209,6 +210,7 @@ func newServer(ctx context.Context, f serveFlags, legacyDir string, shell deskto
 	deps.UI = web.UI()
 	deps.Token = os.Getenv(devTokenEnvVar)
 	deps.OpenURL = shell.openURL
+	deps.SaveFile = shell.saveFile
 	deps.ExtraHead = shell.extraHead
 	deps.Version = version
 	srv, err := httpapi.New(deps)
