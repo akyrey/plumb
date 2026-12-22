@@ -5,7 +5,12 @@ import {
   environmentNames,
   overrideNames,
   settingsProblems,
+  withNewPattern,
   withOverride,
+  withPattern,
+  withPatternMoved,
+  withoutPattern,
+  type LogGroupPattern,
   withoutOverride,
   type TeamSettings,
 } from './teamConfig';
@@ -13,7 +18,7 @@ import type { Catalog } from './types';
 
 const settings = (): TeamSettings => ({
   region: 'eu-west-1',
-  logGroupPattern: '/{env}/services/{app}',
+  logGroupPatterns: [{ pattern: '/{env}/services/{app}' }],
   guardrails: { defaultRange: '1h', confirmRangeOver: '7d', requestSetCap: 200 },
   environments: { production: { danger: true, order: 2 }, legacy: { label: 'Old' } },
   apps: { 'internal-tool': { hidden: true } },
@@ -93,9 +98,16 @@ describe('settingsProblems', () => {
     expect(settingsProblems({ ...settings(), region: '' })).toEqual([]);
   });
 
-  it('reports a pattern without both placeholders', () => {
-    expect(settingsProblems({ ...settings(), logGroupPattern: '/{env}/x' })[0]).toMatch(/\{env\} and \{app\}/);
-    expect(settingsProblems({ ...settings(), logGroupPattern: '/{env}/{app}/{app}' })).toHaveLength(1);
+  it('reports bad log group patterns', () => {
+    const with_ = (...p: LogGroupPattern[]) => settingsProblems({ ...settings(), logGroupPatterns: p });
+    expect(with_({ pattern: '/{env}/x' })[0]).toMatch(/\{app\} exactly once/);
+    expect(with_({ pattern: '/{env}/{app}/{app}' })).toHaveLength(1);
+    expect(with_({ pattern: '/{env}/{team}/{app}' })[0]).toMatch(/only use the placeholders/);
+    expect(with_({ pattern: '/global/{app}' })[0]).toMatch(/at least one pattern needs \{env\}/i);
+    expect(with_({ pattern: '/{env}/{app}' }, { pattern: '/{env}/{app}' })[0]).toMatch(/listed twice/);
+    expect(with_({ pattern: '/{env}/w/{app}', app: 'worker' })[0]).toMatch(/App name "worker"/);
+    expect(with_()[0]).toMatch(/at least one log group pattern/);
+    expect(with_({ pattern: '/{env}/usvcs/{app}' }, { pattern: '/{env}/w/{app}', app: '{app}-worker' }, { pattern: '/global/{app}' })).toEqual([]);
   });
 
   it('reports bad durations, region and cap', () => {
@@ -109,5 +121,29 @@ describe('settingsProblems', () => {
     expect(problems.join(' ')).toMatch(/Europe/);
     expect(problems.join(' ')).toMatch(/an hour/);
     expect(problems.join(' ')).toMatch(/1 to 1000/);
+  });
+});
+
+describe('log group pattern edits', () => {
+  const three = (): TeamSettings => ({
+    ...settings(),
+    logGroupPatterns: [{ pattern: '/a/{env}/{app}' }, { pattern: '/b/{env}/{app}' }, { pattern: '/c/{app}' }],
+  });
+
+  it('adds, changes and removes patterns without touching the original', () => {
+    const s = three();
+    const added = withNewPattern(s);
+    expect(added.logGroupPatterns).toHaveLength(4);
+    expect(s.logGroupPatterns).toHaveLength(3);
+    expect(withPattern(s, 1, { app: '{app}-b' }).logGroupPatterns[1]).toEqual({ pattern: '/b/{env}/{app}', app: '{app}-b' });
+    expect(withPattern(withPattern(s, 1, { app: 'x' }), 1, { app: '' }).logGroupPatterns[1]).toEqual({ pattern: '/b/{env}/{app}' });
+    expect(withoutPattern(s, 0).logGroupPatterns.map((p) => p.pattern)).toEqual(['/b/{env}/{app}', '/c/{app}']);
+  });
+
+  it('moves a pattern, ignoring moves past either end', () => {
+    const s = three();
+    expect(withPatternMoved(s, 2, -1).logGroupPatterns.map((p) => p.pattern)).toEqual(['/a/{env}/{app}', '/c/{app}', '/b/{env}/{app}']);
+    expect(withPatternMoved(s, 0, -1)).toBe(s);
+    expect(withPatternMoved(s, 2, 1)).toBe(s);
   });
 });

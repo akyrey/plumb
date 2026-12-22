@@ -78,11 +78,22 @@ make build         # → bin/plumb (UI embedded)
 
    ```
    team-config/
-   ├── plumb.yaml          # log group pattern, Environments, Log Sources, Canonical Fields, guardrails, board
+   ├── plumb.yaml          # log group patterns, Environments, Log Sources, Canonical Fields, guardrails, board
    └── queries/*.yaml      # Saved Queries, one per file
    ```
 
    Run `plumb validate --config path/to/team-config` to check one (in CI, say).
+
+   **Log group patterns.** `logGroupPatterns` lists where the Apps' log groups are. `{app}` is required; `{env}` may be left out for log groups shared by every Environment:
+
+   ```yaml
+   logGroupPatterns:
+     - "/{env}/usvcs/{app}"                                      # /production/usvcs/orders → App orders in production
+     - { pattern: "/{env}/workers/{app}", app: "{app}-worker" }  # /production/workers/orders → App orders-worker
+     - "/global/{app}"                                           # /global/gateway → App gateway in every Environment
+   ```
+
+   A log group belongs to the first pattern that matches it, so put the more specific ones first. `app` renames the Apps a pattern finds: when two patterns give the same App name in an Environment, plumb keeps the first log group and lists the others in a banner. The older single `logGroupPattern: "…"` still works; the settings form switches it to the list once you add a second pattern.
 
 ## Using it
 
@@ -93,7 +104,7 @@ make build         # → bin/plumb (UI embedded)
 | See how one customer is doing | Click a value of a profiled field, such as an Account or API key (in results or the **Fields** panel), then **Open Account profile**, or type its id into <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>K</kbd> and pick **Profile of Account …**. A new tab shows its Requests over time, 5xx and 4xx rates, top Endpoints by volume and by errors, the values of the other profiled fields seen with it (an Account's API keys, an API key's Accounts) and its recent errors by type. Every figure opens its entries in a new tab; **Failing Requests** opens its 5xx Requests as a Request Set. |
 | Switch account, role or region | **☁** in the header, then pick a session (or **Manage sessions…** to add or edit one). Sign in again if its start URL is new. |
 | Switch staging ↔ production | Use the Environment selector. The current step re-runs. Production gets a red banner. |
-| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group pattern, region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. A team config from a git repository is shown read-only. |
+| Change the team config | **⚙ → Team config…** edits plumb.yaml. *Settings* covers the log group patterns (add, reorder, remove, rename their Apps), region, guardrails, and Environment and App labels; it also adds and removes Environment entries, hides an Environment plumb finds but you don't want in the selector, and adds, edits, reorders and removes Log Sources (a saved Log Source keeps its name, since queries and Canonical Fields refer to it); *plumb.yaml* edits the whole file. plumb checks the result like `plumb validate`, keeps comments, and never overwrites a file that changed on disk in the meantime. Commit the change yourself. A team config from a git repository is shown read-only. |
 | Use another team config | **⚙ → Team config source…**: plumb's own, a local folder, or a git repository (read-only). **Pull latest** fetches the repository's newest commit; a commit with an invalid config is refused and the previous one stays in use. |
 | Reload the team config | **⚙ → Reload config** re-reads plumb.yaml and the Saved Queries (after a `git pull`, say) and lists the log groups again. |
 | Narrow down | Click any value in the table or the JSON panel, then **Filter** or **Exclude**. |

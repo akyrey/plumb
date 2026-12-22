@@ -20,9 +20,18 @@ export interface AppOverride {
   hidden?: boolean;
 }
 
+/** Mirrors config.LogGroupPattern: where plumb finds Apps' log groups. */
+export interface LogGroupPattern {
+  /** e.g. "/{env}/services/{app}"; without {env} it is shared by every Environment. */
+  pattern: string;
+  /** Renames the Apps it finds, e.g. "{app}-worker"; empty keeps the name. */
+  app?: string;
+}
+
 export interface TeamSettings {
   region: string;
-  logGroupPattern: string;
+  /** In order: a log group belongs to the first pattern that matches it. */
+  logGroupPatterns: LogGroupPattern[];
   guardrails: { defaultRange: string; confirmRangeOver: string; requestSetCap: number };
   environments: Record<string, EnvironmentOverride> | null;
   apps: Record<string, AppOverride> | null;
@@ -93,15 +102,68 @@ export function environmentNameProblem(name: string, existing: string[]): string
   return null;
 }
 
+const count = (s: string, part: string) => s.split(part).length - 1;
+
+/** Mirrors config.PatternProblems: what is wrong with one log group pattern. */
+export function patternProblems(p: LogGroupPattern): string[] {
+  const out: string[] = [];
+  const s = p.pattern.trim();
+  if (!s) out.push('A log group pattern is empty, e.g. /{env}/services/{app}.');
+  else if (count(s, '{app}') !== 1 || count(s, '{env}') > 1) {
+    out.push(`"${s}" must contain {app} exactly once and {env} at most once.`);
+  } else if (count(s, '{') !== count(s, '{app}') + count(s, '{env}')) {
+    out.push(`"${s}" may only use the placeholders {env} and {app}.`);
+  }
+  const app = p.app?.trim() ?? '';
+  if (app && (count(app, '{app}') !== 1 || /[{}/]/.test(app.replaceAll('{app}', '')))) {
+    out.push(`App name "${app}" must contain {app} exactly once, e.g. {app}-worker, and no other placeholder or /.`);
+  }
+  return out;
+}
+
+/** Problems with the list of patterns as a whole and with each one. */
+export function patternsProblems(pats: LogGroupPattern[]): string[] {
+  if (!pats.length) return ['Add at least one log group pattern, e.g. /{env}/services/{app}.'];
+  const out = pats.flatMap(patternProblems);
+  const names = pats.map((p) => p.pattern.trim());
+  for (const dup of new Set(names.filter((n, i) => n && names.indexOf(n) !== i))) out.push(`"${dup}" is listed twice.`);
+  if (!pats.some((p) => p.pattern.includes('{env}'))) {
+    out.push('At least one pattern needs {env}: a pattern without it is shared by the Environments the others find.');
+  }
+  return out;
+}
+
+/** Returns settings with pattern i changed. */
+export function withPattern(s: TeamSettings, i: number, patch: Partial<LogGroupPattern>): TeamSettings {
+  const next = s.logGroupPatterns.map((p, j) => (j === i ? { ...p, ...patch } : p));
+  return { ...s, logGroupPatterns: next.map((p) => (p.app ? p : { pattern: p.pattern })) };
+}
+
+/** Returns settings with a new, empty pattern at the end. */
+export function withNewPattern(s: TeamSettings): TeamSettings {
+  return { ...s, logGroupPatterns: [...s.logGroupPatterns, { pattern: '' }] };
+}
+
+/** Returns settings without pattern i. */
+export function withoutPattern(s: TeamSettings, i: number): TeamSettings {
+  return { ...s, logGroupPatterns: s.logGroupPatterns.filter((_, j) => j !== i) };
+}
+
+/** Returns settings with pattern i moved by delta places (-1 up, 1 down); out of range leaves them as they are. */
+export function withPatternMoved(s: TeamSettings, i: number, delta: number): TeamSettings {
+  const j = i + delta;
+  if (i < 0 || j < 0 || i >= s.logGroupPatterns.length || j >= s.logGroupPatterns.length) return s;
+  const next = [...s.logGroupPatterns];
+  [next[i], next[j]] = [next[j], next[i]];
+  return { ...s, logGroupPatterns: next };
+}
+
 const DURATION = /^\s*(\d+d|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)\s*$/;
 
 /** Problems the form can spot before asking the server, which checks everything. */
 export function settingsProblems(s: TeamSettings): string[] {
   const out: string[] = [];
-  const pattern = s.logGroupPattern;
-  if (pattern.split('{env}').length !== 2 || pattern.split('{app}').length !== 2) {
-    out.push('The log group pattern must contain {env} and {app} exactly once.');
-  }
+  out.push(...patternsProblems(s.logGroupPatterns));
   if (s.region && !/^[a-z]{2}(-[a-z]+)+-\d+$/.test(s.region)) {
     out.push(`"${s.region}" is not an AWS region, e.g. eu-west-1.`);
   }

@@ -26,11 +26,12 @@ var ErrStale = errors.New("plumb.yaml changed since you opened it: reload it and
 
 // Settings are the plumb.yaml values the settings form edits.
 type Settings struct {
-	Region          string                         `json:"region"`
-	LogGroupPattern string                         `json:"logGroupPattern"`
-	Guardrails      GuardrailSettings              `json:"guardrails"`
-	Environments    map[string]EnvironmentOverride `json:"environments"`
-	Apps            map[string]AppOverride         `json:"apps"`
+	Region string `json:"region"`
+	// LogGroupPatterns in order; the first that matches a log group wins.
+	LogGroupPatterns []LogGroupPattern              `json:"logGroupPatterns"`
+	Guardrails       GuardrailSettings              `json:"guardrails"`
+	Environments     map[string]EnvironmentOverride `json:"environments"`
+	Apps             map[string]AppOverride         `json:"apps"`
 	// LogSources replaces the logSources list when not nil; nil leaves it as is.
 	LogSources []LogSource `json:"logSources"`
 }
@@ -53,8 +54,8 @@ func SettingsOf(cfg *Config) Settings {
 		apps[k] = v
 	}
 	return Settings{
-		Region:          cfg.Region,
-		LogGroupPattern: cfg.LogGroupPattern,
+		Region:           cfg.Region,
+		LogGroupPatterns: cfg.Patterns(),
 		Guardrails: GuardrailSettings{
 			DefaultRange:     FormatDuration(cfg.Guardrails.DefaultRange.Std()),
 			ConfirmRangeOver: FormatDuration(cfg.Guardrails.ConfirmRangeOver.Std()),
@@ -149,7 +150,7 @@ func ApplySettings(data []byte, s Settings) ([]byte, error) {
 	root := doc.Content[0]
 
 	setOrDelete(root, "region", s.Region)
-	setScalar(root, "logGroupPattern", quoted(s.LogGroupPattern))
+	setPatterns(root, s.LogGroupPatterns)
 	g := mappingAt(root, "guardrails")
 	setScalar(g, "defaultRange", plain(s.Guardrails.DefaultRange))
 	setScalar(g, "confirmRangeOver", plain(s.Guardrails.ConfirmRangeOver))
@@ -161,6 +162,33 @@ func ApplySettings(data []byte, s Settings) ([]byte, error) {
 	setLogSources(root, s.LogSources)
 
 	return encodeDoc(data, doc)
+}
+
+// setPatterns writes the log group patterns. A file that has one pattern
+// under the older logGroupPattern key keeps it while one plain pattern is
+// all there is; otherwise they go under logGroupPatterns.
+func setPatterns(root *yaml.Node, pats []LogGroupPattern) {
+	if len(pats) == 1 && pats[0].App == "" && find(root, "logGroupPatterns") < 0 {
+		setScalar(root, "logGroupPattern", quoted(pats[0].Pattern))
+		return
+	}
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, p := range pats {
+		if p.App == "" {
+			seq.Content = append(seq.Content, quoted(p.Pattern))
+			continue
+		}
+		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle, Content: []*yaml.Node{
+			plain("pattern"), quoted(p.Pattern), plain("app"), quoted(p.App),
+		}})
+	}
+	if i := find(root, "logGroupPattern"); i >= 0 {
+		// Take the old key's place, so the patterns stay where the team put them.
+		root.Content[i-1].Value = "logGroupPatterns"
+		root.Content[i] = seq
+		return
+	}
+	setScalar(root, "logGroupPatterns", seq)
 }
 
 // WithoutKey returns data (a plumb.yaml) without the top-level key, keeping

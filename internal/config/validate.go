@@ -29,7 +29,7 @@ var nameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 // Validate checks cross-references and value constraints of a loaded config.
 func Validate(cfg *Config) error {
 	var p problems
-	validatePattern(cfg, &p)
+	validatePatterns(cfg, &p)
 	validateEnvironments(cfg, &p)
 	validateSSO(cfg.SSO, &p)
 	validateGuardrails(cfg, &p)
@@ -43,17 +43,6 @@ func Validate(cfg *Config) error {
 		return &ValidationError{Problems: p}
 	}
 	return nil
-}
-
-func validatePattern(cfg *Config, p *problems) {
-	pat := cfg.LogGroupPattern
-	if pat == "" {
-		p.add("logGroupPattern is required, e.g. \"/{env}/services/{app}\"")
-		return
-	}
-	if strings.Count(pat, "{env}") != 1 || strings.Count(pat, "{app}") != 1 {
-		p.add("logGroupPattern %q must contain {env} and {app} exactly once", pat)
-	}
 }
 
 // envNameRE matches what {env} can stand for: one segment of a CloudWatch

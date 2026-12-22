@@ -129,6 +129,8 @@ export interface Environment {
 
 export interface Catalog {
   environments: Environment[];
+  /** Log groups left out because an earlier pattern already gave their App name. */
+  warnings?: string[];
 }
 
 export interface ApiErrorBody {

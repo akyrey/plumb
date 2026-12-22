@@ -24,15 +24,18 @@ const (
 
 // Config is the fully loaded team configuration.
 type Config struct {
-	Region          string                         `yaml:"region"`
-	SSO             SSO                            `yaml:"sso"`
-	LogGroupPattern string                         `yaml:"logGroupPattern"`
-	Apps            map[string]AppOverride         `yaml:"apps"`
-	Environments    map[string]EnvironmentOverride `yaml:"environments"`
-	Guardrails      Guardrails                     `yaml:"guardrails"`
-	LogSources      []LogSource                    `yaml:"logSources"`
-	CanonicalFields map[string]CanonicalField      `yaml:"canonicalFields"`
-	Timeline        Timeline                       `yaml:"timeline"`
+	Region string `yaml:"region"`
+	SSO    SSO    `yaml:"sso"`
+	// LogGroupPattern is the older, single-pattern form of LogGroupPatterns;
+	// use Patterns to read either.
+	LogGroupPattern  string                         `yaml:"logGroupPattern"`
+	LogGroupPatterns []LogGroupPattern              `yaml:"logGroupPatterns"`
+	Apps             map[string]AppOverride         `yaml:"apps"`
+	Environments     map[string]EnvironmentOverride `yaml:"environments"`
+	Guardrails       Guardrails                     `yaml:"guardrails"`
+	LogSources       []LogSource                    `yaml:"logSources"`
+	CanonicalFields  map[string]CanonicalField      `yaml:"canonicalFields"`
+	Timeline         Timeline                       `yaml:"timeline"`
 	// Board is the Endpoint health board; nil when the team has none.
 	Board *Board `yaml:"board"`
 	// Profiles configures profiles of Canonical Field values; see EffectiveProfiles.

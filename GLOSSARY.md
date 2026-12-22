@@ -8,7 +8,7 @@
 
 **Team Config Source**: Where plumb reads the team config (`plumb.yaml` and the Saved Queries) from: _plumb's own_ folder (started from the example config), a _local folder_ such as a clone of the team's repository, or a _git repository_ plumb clones and pulls itself, which is read-only. Each user picks one in the UI. _Avoid_: config dir, config folder (only one kind of source).
 
-**Log Group**: The CloudWatch container holding the logs of one App in one Environment. Users don't pick Log Groups directly: the tool works them out from the App and the Environment.
+**Log Group**: The CloudWatch container holding the logs of one App in one Environment, or shared by every Environment (such as `/global/{app}`). Users don't pick Log Groups directly: the tool works them out from the App and the Environment, through the team's log group patterns.
 
 **Log Entry**: One structured (JSON) record written by an App, such as a request, an error or a job event.
 

@@ -37,9 +37,9 @@ logSources:
 
 func editableSettings() Settings {
 	return Settings{
-		Region:          "us-east-1",
-		LogGroupPattern: "/{env}/svc/{app}",
-		Guardrails:      GuardrailSettings{DefaultRange: "30m", ConfirmRangeOver: "3d", RequestSetCap: 300},
+		Region:           "us-east-1",
+		LogGroupPatterns: []LogGroupPattern{{Pattern: "/{env}/svc/{app}"}},
+		Guardrails:       GuardrailSettings{DefaultRange: "30m", ConfirmRangeOver: "3d", RequestSetCap: 300},
 		Environments: map[string]EnvironmentOverride{
 			"staging":    {Label: "Staging", Order: 1},
 			"production": {Label: "Prod", Order: 2, Danger: true},
@@ -212,8 +212,8 @@ func TestSaveMainWritesValidConfig(t *testing.T) {
 	dir := copyExample(t)
 	data, _ := ReadMain(dir)
 	next, err := ApplySettings(data, Settings{
-		LogGroupPattern: "/{env}/x/{app}",
-		Guardrails:      GuardrailSettings{DefaultRange: "2h", ConfirmRangeOver: "7d", RequestSetCap: 100},
+		LogGroupPatterns: []LogGroupPattern{{Pattern: "/{env}/x/{app}"}},
+		Guardrails:       GuardrailSettings{DefaultRange: "2h", ConfirmRangeOver: "7d", RequestSetCap: 100},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -222,8 +222,8 @@ func TestSaveMainWritesValidConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveMain: %v", err)
 	}
-	if cfg.LogGroupPattern != "/{env}/x/{app}" {
-		t.Errorf("pattern = %q", cfg.LogGroupPattern)
+	if p := cfg.Patterns(); len(p) != 1 || p[0].Pattern != "/{env}/x/{app}" {
+		t.Errorf("patterns = %+v", p)
 	}
 	written, _ := ReadMain(dir)
 	if string(written) != string(next) {

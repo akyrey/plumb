@@ -207,7 +207,7 @@ func (s *Server) loadLocked(src configsource.Prepared) (*state, error) {
 
 // sameDiscovery reports whether two configs discover the same Catalog.
 func sameDiscovery(a, b *config.Config) bool {
-	return a.LogGroupPattern == b.LogGroupPattern &&
+	return reflect.DeepEqual(a.Patterns(), b.Patterns()) &&
 		reflect.DeepEqual(a.Apps, b.Apps) &&
 		reflect.DeepEqual(a.Environments, b.Environments)
 }

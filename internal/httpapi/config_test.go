@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/akyrey/plumb/internal/config"
 )
 
 func getSettings(t *testing.T, h *harness) configSettingsView {
@@ -55,7 +57,7 @@ func TestConfigSettingsRejectsInvalidValues(t *testing.T) {
 	h := newHarness(t, nil)
 	v := getSettings(t, h)
 	before, _ := os.ReadFile(filepath.Join(h.cfgDir, "plumb.yaml"))
-	v.Settings.LogGroupPattern = "/no/placeholders"
+	v.Settings.LogGroupPatterns = []config.LogGroupPattern{{Pattern: "/no/placeholders"}}
 	rec, env := h.do("PUT", "/api/config/settings", configSettingsInput{Version: v.Version, Settings: v.Settings})
 	if rec.Code != http.StatusUnprocessableEntity || env.Error == nil || !strings.Contains(env.Error.Message, "logGroupPattern") {
 		t.Errorf("invalid = %d %s", rec.Code, rec.Body)

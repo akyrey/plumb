@@ -8,8 +8,12 @@
     environmentNames,
     MAX_REQUEST_SET_CAP,
     settingsProblems,
+    withNewPattern,
     withOverride,
     withoutOverride,
+    withPattern,
+    withPatternMoved,
+    withoutPattern,
     type TeamSettings,
   } from '../lib/teamConfig';
 
@@ -78,11 +82,31 @@
   <fieldset class="whole" disabled={readOnly}>
   <fieldset>
     <legend>Log groups</legend>
-    <label>
-      <span>Log group pattern</span>
-      <input class="mono" bind:value={s.logGroupPattern} placeholder={'/{env}/services/{app}'} required data-testid="cfg-pattern" />
-      <small class="muted">Where plumb finds each App's logs. Must contain <code>{'{env}'}</code> and <code>{'{app}'}</code>.</small>
-    </label>
+    <div class="patterns">
+      <span class="caption">Log group patterns</span>
+      <table>
+        <thead><tr><th>Pattern</th><th>App name</th><th><span class="sr-only">Order and remove</span></th></tr></thead>
+        <tbody>
+          {#each s.logGroupPatterns as p, i (i)}
+            <tr data-testid="cfg-pattern-row">
+              <td><input class="mono" value={p.pattern} placeholder={'/{env}/services/{app}'} oninput={(e) => (s = withPattern(s, i, { pattern: e.currentTarget.value }))} aria-label="Log group pattern {i + 1}" data-testid="cfg-pattern" /></td>
+              <td><input class="mono" value={p.app ?? ''} placeholder={'{app}'} oninput={(e) => (s = withPattern(s, i, { app: e.currentTarget.value }))} aria-label="App name for pattern {i + 1}" data-testid="cfg-pattern-app" /></td>
+              <td class="center nowrap">
+                <button type="button" class="ghost x" disabled={i === 0} title="Move up" aria-label="Move pattern {i + 1} up" onclick={() => (s = withPatternMoved(s, i, -1))}>↑</button>
+                <button type="button" class="ghost x" disabled={i === s.logGroupPatterns.length - 1} title="Move down" aria-label="Move pattern {i + 1} down" onclick={() => (s = withPatternMoved(s, i, 1))}>↓</button>
+                <button type="button" class="ghost x" disabled={s.logGroupPatterns.length === 1} title="Remove this pattern" aria-label="Remove pattern {i + 1}" onclick={() => (s = withoutPattern(s, i))} data-testid="cfg-pattern-remove">✕</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      <div><button type="button" onclick={() => (s = withNewPattern(s))} data-testid="cfg-pattern-add">Add pattern</button></div>
+      <small class="muted">
+        Where plumb finds the Apps' logs. Each pattern contains <code>{'{app}'}</code>; one without <code>{'{env}'}</code>, such as
+        <code>{'/global/{app}'}</code>, is shared by every Environment. A log group belongs to the first pattern that matches it.
+        <em>App name</em> renames the Apps a pattern finds, such as <code>{'{app}-worker'}</code>, to keep them apart from same-named Apps of another pattern.
+      </small>
+    </div>
     <label>
       <span>Region</span>
       <input class="mono" bind:value={s.region} placeholder="the AWS session's region" data-testid="cfg-region" />
@@ -209,6 +233,9 @@
   .err { color: var(--danger); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .center { text-align: center; }
+  .nowrap { white-space: nowrap; }
+  .patterns { display: flex; flex-direction: column; gap: 4px; }
+  .caption { font-size: 12px; color: var(--muted); }
   .apps { max-height: 220px; overflow: auto; }
   .err-box ul { margin: 0; padding-left: 18px; }
   p { margin: 0; }

@@ -15,8 +15,8 @@ func TestLoadExampleConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.LogGroupPattern != "/{env}/services/{app}" {
-		t.Errorf("pattern = %q", cfg.LogGroupPattern)
+	if p := cfg.Patterns(); len(p) != 1 || p[0].Pattern != "/{env}/services/{app}" {
+		t.Errorf("patterns = %+v", p)
 	}
 	if got := cfg.SourceNames(); strings.Join(got, ",") != "access,gateway,application" {
 		t.Errorf("sources = %v", got)
@@ -74,7 +74,7 @@ func TestValidationProblems(t *testing.T) {
 		queries map[string]string
 		want    string
 	}{
-		{"pattern without app", strings.Replace(minimalMain, "/{env}/services/{app}", "/{env}/x", 1), nil, "must contain {env} and {app}"},
+		{"pattern without app", strings.Replace(minimalMain, "/{env}/services/{app}", "/{env}/x", 1), nil, "must contain {app} exactly once"},
 		{"unknown source in field", minimalMain + "      bogus: x\n", nil, `unknown Log Source "bogus"`},
 		{"placeholder without param", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: filter {{x}}\n"}, "placeholder {{x}} has no matching param"},
 		{"unknown follow-up", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nfollowUps:\n  - {on: a, label: b, query: nope}\n"}, `unknown Saved Query "nope"`},

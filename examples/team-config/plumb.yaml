@@ -13,7 +13,14 @@ sso:
   accountId: "123456789012" # TODO: account that holds the log groups (keep the quotes); optional, leave out to pick after signing in
   roleName: ReadOnly # TODO: permission set with the IAM permissions listed in the README; optional, leave out to pick after signing in
 
-logGroupPattern: "/{env}/services/{app}"
+# Where plumb finds each App's log group. A log group belongs to the first
+# pattern that matches it. A pattern without {env} holds log groups shared by
+# every Environment. app renames the Apps a pattern finds, to keep them apart
+# from same-named Apps of another pattern.
+logGroupPatterns:
+  - "/{env}/services/{app}"
+#  - { pattern: "/{env}/workers/{app}", app: "{app}-worker" }
+#  - "/global/{app}" # shared: listed under every Environment
 
 environments:
   staging:

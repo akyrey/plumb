@@ -85,6 +85,13 @@
         <pre class="mono">{boot.configError}</pre>
       </div>
     {/if}
+    {#if boot.catalog?.warnings?.length}
+      <div class="warn-box banner" data-testid="catalog-warnings">
+        <strong>Some log groups were left out: their App name is already taken.</strong>
+        <button class="ghost" onclick={() => session.openTeamConfig('settings')}>Edit log group patterns</button>
+        <pre class="mono">{boot.catalog.warnings.join('\n')}</pre>
+      </div>
+    {/if}
     {#if notConfigured}
       <div class="warn-box banner" data-testid="aws-not-configured">
         <strong>Add an AWS session:</strong> plumb needs your SSO start URL and region to sign in.
@@ -142,8 +149,8 @@
           {/if}
         {:else if boot.catalog}
           <div class="err-box">
-            No log groups match <code>{boot.config.sources.length ? 'the logGroupPattern' : ''}</code> in this account/region. Check
-            <code>logGroupPattern</code> and <code>region</code> in plumb.yaml, or
+            No log groups match the log group patterns in this account/region. Check
+            <code>logGroupPatterns</code> and <code>region</code> in plumb.yaml, or
             <button class="link" onclick={() => session.openTeamConfig('source')}>use your team's config</button>.
           </div>
         {/if}
