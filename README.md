@@ -45,11 +45,13 @@ make build         # → bin/plumb (UI embedded)
    sso:
      startUrl: https://my-org.awsapps.com/start   # AWS access portal URL
      region: eu-west-1                            # region of the Identity Center instance
-     accountId: "123456789012"                    # account holding the log groups
-     roleName: ReadOnly                           # permission set to use
+     accountId: "123456789012"                    # optional: account holding the log groups
+     roleName: ReadOnly                           # optional: permission set to use
    ```
 
-   **Named sessions.** Like Leapp, you can keep several AWS connections and switch between them: the **☁** menu in the header shows the session in use and switches to another with one click; its **Manage sessions…** entry opens *AWS sessions*. Each session has an alias, an SSO start URL, SSO region, account ID, role, and an optional logs region. **Use** switches plumb to a session at once, with no restart. The `sso` section of `plumb.yaml` appears as the read-only *Team (plumb.yaml)* session and is used until you pick another. Sessions are personal: they live in your local plumb database. If neither exists, `plumb serve` still starts and asks you to add one. `plumb login`/`logout` act on the session in use.
+   `accountId` and `roleName` can be left out, here and in a session: once you're signed in, plumb lists the accounts and roles your SSO user can open and asks you to pick one. The choice is saved with the session (for the team session, in your local plumb database, since plumb never writes `plumb.yaml`), and **☁ → Change account or role…** changes it later.
+
+   **Named sessions.** Like Leapp, you can keep several AWS connections and switch between them: the **☁** menu in the header shows the session in use and switches to another with one click; its **Manage sessions…** entry opens *AWS sessions*. Each session has an alias, an SSO start URL, SSO region, an account ID and role (both optional, see above), and an optional logs region. **Use** switches plumb to a session at once, with no restart. The `sso` section of `plumb.yaml` appears as the read-only *Team (plumb.yaml)* session and is used until you pick another. Sessions are personal: they live in your local plumb database. If neither exists, `plumb serve` still starts and asks you to add one. `plumb login`/`logout` act on the session in use.
 
    Click **Sign in with AWS SSO** in the UI (or run `plumb login` beforehand), approve the request in the browser page that opens and check the code matches. plumb keeps the SSO tokens in your **OS keychain** (service `plumb`; macOS Keychain or the Linux Secret Service) and refreshes them on its own. Role credentials are only ever held in memory. plumb **never reads `~/.aws`** (config, credentials or the SSO cache) and ignores AWS credentials in environment variables. **Sign out** in the header (or `plumb logout`) ends the session and removes the tokens from the keychain.
 

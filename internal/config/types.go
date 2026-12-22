@@ -52,10 +52,17 @@ type SSO struct {
 	StartURL string `yaml:"startUrl" json:"startUrl"`
 	// Region is the region of the Identity Center instance.
 	Region string `yaml:"region" json:"region"`
-	// AccountID is the AWS account that holds the log groups.
+	// AccountID is the AWS account that holds the log groups. Empty means
+	// it is chosen after signing in.
 	AccountID string `yaml:"accountId" json:"accountId"`
-	// RoleName is the permission set (role) to assume in AccountID.
+	// RoleName is the permission set (role) to assume in AccountID. Empty
+	// means it is chosen after signing in.
 	RoleName string `yaml:"roleName" json:"roleName"`
+}
+
+// HasRole reports whether both the account and the role are given.
+func (s SSO) HasRole() bool {
+	return s.AccountID != "" && s.RoleName != ""
 }
 
 // IsEmpty reports whether no SSO setting is given.

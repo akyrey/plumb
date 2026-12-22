@@ -10,8 +10,8 @@ region: eu-west-1 # TODO: set the real region (or remove to use your AWS profile
 sso:
   startUrl: https://my-org.awsapps.com/start # TODO: your AWS access portal URL
   region: eu-west-1 # TODO: region of the Identity Center instance
-  accountId: "123456789012" # TODO: account that holds the log groups (keep the quotes)
-  roleName: ReadOnly # TODO: permission set with the IAM permissions listed in the README
+  accountId: "123456789012" # TODO: account that holds the log groups (keep the quotes); optional, leave out to pick after signing in
+  roleName: ReadOnly # TODO: permission set with the IAM permissions listed in the README; optional, leave out to pick after signing in
 
 logGroupPattern: "/{env}/services/{app}"
 

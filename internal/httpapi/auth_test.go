@@ -16,6 +16,21 @@ type fakeAuth struct {
 	status    awsx.LoginStatus
 	beginErr  error
 	loggedOut bool
+	accounts  []awsx.Account
+	roles     map[string][]string
+	listErr   error
+}
+
+func (f *fakeAuth) Accounts(context.Context) ([]awsx.Account, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.accounts, f.listErr
+}
+
+func (f *fakeAuth) AccountRoles(_ context.Context, id string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.roles[id], f.listErr
 }
 
 func (f *fakeAuth) BeginLogin(context.Context) (awsx.LoginStatus, error) {

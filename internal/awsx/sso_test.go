@@ -83,6 +83,40 @@ type fakePortal struct {
 	gotToken  string
 	loggedOut string
 	logoutErr error
+	// accounts are served two per page; roles per account id.
+	accounts []ssotypes.AccountInfo
+	roles    map[string][]string
+	listErr  error
+}
+
+const fakePageSize = 2
+
+func (f *fakePortal) ListAccounts(_ context.Context, in *sso.ListAccountsInput, _ ...func(*sso.Options)) (*sso.ListAccountsOutput, error) {
+	f.gotToken = aws.ToString(in.AccessToken)
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	start := 0
+	if in.NextToken != nil {
+		start = len(aws.ToString(in.NextToken))
+	}
+	end := min(start+fakePageSize, len(f.accounts))
+	out := &sso.ListAccountsOutput{AccountList: f.accounts[start:end]}
+	if end < len(f.accounts) {
+		out.NextToken = aws.String(strings.Repeat("x", end))
+	}
+	return out, nil
+}
+
+func (f *fakePortal) ListAccountRoles(_ context.Context, in *sso.ListAccountRolesInput, _ ...func(*sso.Options)) (*sso.ListAccountRolesOutput, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	out := &sso.ListAccountRolesOutput{}
+	for _, r := range f.roles[aws.ToString(in.AccountId)] {
+		out.RoleList = append(out.RoleList, ssotypes.RoleInfo{RoleName: aws.String(r), AccountId: in.AccountId})
+	}
+	return out, nil
 }
 
 func (f *fakePortal) GetRoleCredentials(_ context.Context, in *sso.GetRoleCredentialsInput, _ ...func(*sso.Options)) (*sso.GetRoleCredentialsOutput, error) {

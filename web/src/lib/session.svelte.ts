@@ -100,6 +100,8 @@ class Session {
   tailOpen = $state(false);
   /** True while the AWS settings dialog is open. */
   awsSettingsOpen = $state(false);
+  /** True while the dialog choosing the session's account and role is open. */
+  roleChooserOpen = $state(false);
   /** True while the team config (plumb.yaml) dialog is open. */
   teamConfigOpen = $state(false);
   /** The tab the team config dialog opens on. */

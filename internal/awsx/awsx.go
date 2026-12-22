@@ -105,7 +105,9 @@ var credentialPhrases = []string{
 // Classify wraps err with ErrCredentials when it is a credentials problem,
 // so callers can use errors.Is. Other errors are returned unchanged.
 func Classify(err error) error {
-	if err == nil || errors.Is(err, ErrCredentials) {
+	// The SDK wraps a provider's error in "failed to refresh cached
+	// credentials": a role not chosen yet must not read as a sign-in problem.
+	if err == nil || errors.Is(err, ErrCredentials) || errors.Is(err, ErrRoleNotChosen) {
 		return err
 	}
 	var apiErr smithy.APIError

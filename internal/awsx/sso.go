@@ -11,7 +11,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sso"
-	ssotypes "github.com/aws/aws-sdk-go-v2/service/sso/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
 	oidctypes "github.com/aws/aws-sdk-go-v2/service/ssooidc/types"
 
@@ -50,6 +49,8 @@ type OIDCAPI interface {
 // PortalAPI is the subset of the AWS access portal client plumb uses.
 type PortalAPI interface {
 	GetRoleCredentials(ctx context.Context, in *sso.GetRoleCredentialsInput, optFns ...func(*sso.Options)) (*sso.GetRoleCredentialsOutput, error)
+	ListAccounts(ctx context.Context, in *sso.ListAccountsInput, optFns ...func(*sso.Options)) (*sso.ListAccountsOutput, error)
+	ListAccountRoles(ctx context.Context, in *sso.ListAccountRolesInput, optFns ...func(*sso.Options)) (*sso.ListAccountRolesOutput, error)
 	Logout(ctx context.Context, in *sso.LogoutInput, optFns ...func(*sso.Options)) (*sso.LogoutOutput, error)
 }
 
@@ -112,26 +113,32 @@ func (s *Session) Credentials() aws.CredentialsProvider { return s.creds }
 
 // Role describes the account and role the Session signs in to.
 func (s *Session) Role() string {
+	if !s.cfg.HasRole() {
+		return "an account and role chosen after signing in"
+	}
 	return fmt.Sprintf("%s in account %s", s.cfg.RoleName, s.cfg.AccountID)
 }
 
+// HasRole reports whether the Session's account and role are set.
+func (s *Session) HasRole() bool { return s.cfg.HasRole() }
+
 func (s *Session) retrieve(ctx context.Context) (aws.Credentials, error) {
+	// Signing in comes first: only then can the account and role be listed.
 	token, err := s.accessToken(ctx)
 	if err != nil {
 		return aws.Credentials{}, err
+	}
+	if !s.cfg.HasRole() {
+		return aws.Credentials{}, ErrRoleNotChosen
 	}
 	out, err := s.portal.GetRoleCredentials(ctx, &sso.GetRoleCredentialsInput{
 		AccessToken: aws.String(token),
 		AccountId:   aws.String(s.cfg.AccountID),
 		RoleName:    aws.String(s.cfg.RoleName),
 	})
-	var unauthorized *ssotypes.UnauthorizedException
-	if errors.As(err, &unauthorized) {
-		s.forget() // the token was revoked or the session ended upstream
-		return aws.Credentials{}, errSessionExpired
-	}
 	if err != nil {
-		return aws.Credentials{}, fmt.Errorf("get role credentials for %s: %w", s.Role(), Classify(err))
+		// Signs out when the token was revoked or the session ended upstream.
+		return aws.Credentials{}, s.portalError("get role credentials for "+s.Role(), err)
 	}
 	rc := out.RoleCredentials
 	if rc == nil {

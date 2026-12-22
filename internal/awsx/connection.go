@@ -14,7 +14,7 @@ import (
 )
 
 // ErrNotConfigured is returned while no AWS connection is set up.
-var ErrNotConfigured = errors.New("no AWS session is set up: add one from the ☁ menu in the header (SSO start URL, account and role)")
+var ErrNotConfigured = errors.New("no AWS session is set up: add one from the ☁ menu in the header (SSO start URL and region)")
 
 // Settings describe where plumb signs in and which region it reads logs from.
 type Settings struct {
@@ -195,6 +195,24 @@ func (c *Connection) BeginLogin(ctx context.Context) (LoginStatus, error) {
 		return LoginStatus{}, err
 	}
 	return s.BeginLogin(ctx)
+}
+
+// Accounts lists the accounts the signed-in user can open.
+func (c *Connection) Accounts(ctx context.Context) ([]Account, error) {
+	s, _, err := c.current()
+	if err != nil {
+		return nil, err
+	}
+	return s.Accounts(ctx)
+}
+
+// AccountRoles lists the roles the signed-in user can assume in accountID.
+func (c *Connection) AccountRoles(ctx context.Context, accountID string) ([]string, error) {
+	s, _, err := c.current()
+	if err != nil {
+		return nil, err
+	}
+	return s.AccountRoles(ctx, accountID)
 }
 
 // LoginStatus reports the sign-in started with BeginLogin.

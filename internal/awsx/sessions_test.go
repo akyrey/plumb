@@ -147,3 +147,75 @@ func TestNewSessionID(t *testing.T) {
 		t.Errorf("ids %q %q %v", a, b, err)
 	}
 }
+
+func TestSessionsAcceptsSessionWithoutRole(t *testing.T) {
+	s := named("a", "Pick later", "")
+	s.Settings.SSO.AccountID = ""
+	if _, err := (Sessions{}).Put(s); err != nil {
+		t.Fatalf("Put without account and role = %v, want nil", err)
+	}
+}
+
+func TestChooseRoleOnSavedSession(t *testing.T) {
+	s := named("a", "A", "")
+	s.Settings.SSO.AccountID = ""
+	l, _ := Sessions{}.Put(s)
+
+	next, err := l.ChooseRole("a", RoleChoice{AccountID: "210987654321", RoleName: "Admin"}, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := next.Find("a")
+	if got.Settings.SSO.AccountID != "210987654321" || got.Settings.SSO.RoleName != "Admin" {
+		t.Errorf("settings = %+v", got.Settings.SSO)
+	}
+	if orig, _ := l.Find("a"); orig.Settings.SSO.RoleName != "" {
+		t.Error("ChooseRole changed the receiver")
+	}
+}
+
+func TestChooseRoleOnTeamSession(t *testing.T) {
+	team := Settings{SSO: config.SSO{StartURL: testSSO.StartURL, Region: testSSO.Region}}
+	choice := RoleChoice{AccountID: "210987654321", RoleName: "Admin"}
+
+	l, err := Sessions{}.ChooseRole(TeamSessionID, choice, team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, ok := l.ActiveSession(team)
+	if !ok || active.ID != TeamSessionID || active.Settings.SSO.AccountID != choice.AccountID || active.Settings.SSO.RoleName != choice.RoleName {
+		t.Fatalf("ActiveSession = %+v, %v", active, ok)
+	}
+	// The choice survives switching sessions and back.
+	l, _ = l.Put(named("b", "B", "R"))
+	l, _ = l.Activate("b", team)
+	l, _ = l.Activate(TeamSessionID, team)
+	if active, _ := l.ActiveSession(team); active.Settings.SSO.RoleName != "Admin" {
+		t.Errorf("team role lost after switching: %+v", active.Settings.SSO)
+	}
+}
+
+func TestChooseRoleRejected(t *testing.T) {
+	partial := Settings{SSO: config.SSO{StartURL: testSSO.StartURL, Region: testSSO.Region, AccountID: "123456789012"}}
+	tests := []struct {
+		name   string
+		id     string
+		choice RoleChoice
+		team   Settings
+		want   error
+	}{
+		{"missing role", TeamSessionID, RoleChoice{AccountID: "123456789012"}, partial, ErrInvalidSession},
+		{"team sets both", TeamSessionID, RoleChoice{AccountID: "123456789012", RoleName: "X"}, Settings{SSO: testSSO}, ErrInvalidSession},
+		{"other account than plumb.yaml", TeamSessionID, RoleChoice{AccountID: "210987654321", RoleName: "X"}, partial, ErrInvalidSession},
+		{"malformed account", TeamSessionID, RoleChoice{AccountID: "12", RoleName: "X"}, Settings{SSO: config.SSO{StartURL: testSSO.StartURL, Region: testSSO.Region}}, ErrInvalidSession},
+		{"no team session", TeamSessionID, RoleChoice{AccountID: "123456789012", RoleName: "X"}, Settings{}, ErrSessionNotFound},
+		{"unknown saved session", "nope", RoleChoice{AccountID: "123456789012", RoleName: "X"}, Settings{}, ErrSessionNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := (Sessions{}).ChooseRole(tt.id, tt.choice, tt.team); !errors.Is(err, tt.want) {
+				t.Fatalf("ChooseRole = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}

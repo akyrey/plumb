@@ -84,7 +84,7 @@ func TestValidationProblems(t *testing.T) {
 		{"sso bad start url", minimalMain + ssoBlock("http://x", "eu-west-1", "123456789012", "ReadOnly"), nil, "sso.startUrl"},
 		{"sso bad region", minimalMain + ssoBlock("https://x.awsapps.com/start", "moon", "123456789012", "ReadOnly"), nil, "sso.region"},
 		{"sso bad account", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "12345", "ReadOnly"), nil, "sso.accountId"},
-		{"sso missing role", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "123456789012", ""), nil, "sso.roleName"},
+		{"sso bad role", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "123456789012", "Read Only"), nil, "sso.roleName"},
 		{"environment name with a slash", minimalMain + "environments:\n  \"eu/prod\": {}\n", nil, `environments."eu/prod": name`},
 		{"query sources unknown", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nsources: [nope]\n"}, `unknown Log Source "nope"`},
 	}
@@ -212,5 +212,16 @@ func TestLoadSSO(t *testing.T) {
 	want := SSO{StartURL: "https://my-org.awsapps.com/start", Region: "eu-west-1", AccountID: "123456789012", RoleName: "ReadOnly"}
 	if cfg.SSO != want {
 		t.Errorf("SSO = %+v, want %+v", cfg.SSO, want)
+	}
+}
+
+func TestLoadSSOWithoutAccountAndRole(t *testing.T) {
+	dir := writeConfig(t, minimalMain+ssoBlock("https://my-org.awsapps.com/start", "eu-west-1", "", ""), nil)
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatalf("an sso section without account and role must load (they are chosen after sign-in): %v", err)
+	}
+	if cfg.SSO.HasRole() {
+		t.Errorf("HasRole = true for %+v", cfg.SSO)
 	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aliasError, describeSettings, fromForm, MAX_ALIAS_LENGTH, sameSettings, toForm, validateForm, type AwsSettingsForm } from './awsSettings';
+import { accountLabel, aliasError, describeSettings, hasRole, fromForm, MAX_ALIAS_LENGTH, sameSettings, toForm, validateForm, type AwsSettingsForm } from './awsSettings';
 import type { AwsSession } from './types';
 
 const valid: AwsSettingsForm = {
@@ -17,7 +17,7 @@ describe('awsSettings', () => {
   });
 
   it('flags each invalid input', () => {
-    const errors = validateForm({ startUrl: 'http://x', ssoRegion: 'moon', accountId: '123', roleName: '', logsRegion: 'mars' });
+    const errors = validateForm({ startUrl: 'http://x', ssoRegion: 'moon', accountId: '123', roleName: 'Read Only', logsRegion: 'mars' });
     expect(Object.keys(errors).sort()).toEqual(['accountId', 'logsRegion', 'roleName', 'ssoRegion', 'startUrl']);
   });
 
@@ -50,6 +50,20 @@ describe('awsSettings', () => {
     expect(aliasError('team (PLUMB.yaml)', sessions)).toMatch(/reserved/);
     expect(aliasError('staging', sessions)).toMatch(/already exists/);
     expect(aliasError('staging', sessions, 'a')).toBe('');
+  });
+
+  it('leaves account and role optional, to choose after signing in', () => {
+    const later = { ...valid, accountId: '', roleName: '' };
+    expect(validateForm(later)).toEqual({});
+    expect(hasRole(fromForm(later))).toBe(false);
+    expect(hasRole(fromForm({ ...later, accountId: '123456789012' }))).toBe(false);
+    expect(hasRole(fromForm(valid))).toBe(true);
+    expect(describeSettings(fromForm(later))).toBe('account and role chosen after sign-in · eu-west-1');
+  });
+
+  it('labels accounts by name and id', () => {
+    expect(accountLabel({ id: '123456789012', name: 'staging' })).toBe('staging (123456789012)');
+    expect(accountLabel({ id: '123456789012', name: '' })).toBe('123456789012');
   });
 
   it('summarises a session, preferring the logs region', () => {

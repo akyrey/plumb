@@ -81,6 +81,9 @@ func login(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Signed in. The session is stored in your keychain (service %q).\n", awsx.KeychainService)
+	if !session.HasRole() {
+		fmt.Fprintln(stdout, "No account and role are set for this session yet: choose them in the web UI (plumb serve).")
+	}
 	return nil
 }
 

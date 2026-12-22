@@ -20,6 +20,8 @@ const (
 	CodeUnauthorized  = "unauthorized"
 	CodeConfig        = "config"
 	CodeNotConfigured = "not_configured"
+	// CodeRoleNotChosen: signed in, but the account and role are not picked yet.
+	CodeRoleNotChosen = "role_not_chosen"
 	// CodeReadOnly: the team config cannot be changed from plumb.
 	CodeReadOnly = "read_only"
 )
@@ -58,6 +60,10 @@ func fail(w http.ResponseWriter, status int, code, msg string) {
 func failErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, awsx.ErrNotConfigured) {
 		fail(w, http.StatusConflict, CodeNotConfigured, err.Error())
+		return
+	}
+	if errors.Is(err, awsx.ErrRoleNotChosen) {
+		fail(w, http.StatusConflict, CodeRoleNotChosen, err.Error())
 		return
 	}
 	if errors.Is(err, awsx.ErrCredentials) {

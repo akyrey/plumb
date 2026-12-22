@@ -37,8 +37,8 @@
   const fields: { key: keyof AwsSettingsForm; label: string; placeholder: string; list?: boolean; mono?: boolean }[] = [
     { key: 'startUrl', label: 'SSO start URL', placeholder: 'https://my-org.awsapps.com/start' },
     { key: 'ssoRegion', label: 'SSO region', placeholder: 'eu-west-1', list: true },
-    { key: 'accountId', label: 'Account ID', placeholder: '123456789012', mono: true },
-    { key: 'roleName', label: 'Role (permission set)', placeholder: 'ReadOnly' },
+    { key: 'accountId', label: 'Account ID', placeholder: 'Choose after signing in', mono: true },
+    { key: 'roleName', label: 'Role (permission set)', placeholder: 'Choose after signing in' },
     { key: 'logsRegion', label: 'Logs region', placeholder: '', list: true },
   ];
 
@@ -88,6 +88,7 @@
   <p class="muted note">
     {#if active}Saving switches plumb to the new values at once.{:else}Kept in your local plumb database.{/if}
     If the start URL is new to plumb, you'll be asked to sign in. Tokens stay in your OS keychain.
+    Leave the account and role empty to pick them from a list once you're signed in.
   </p>
   {#if error}<div class="err-box">{error}</div>{/if}
   <div class="buttons">

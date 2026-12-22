@@ -84,8 +84,9 @@ func validateSSO(s SSO, p *problems) {
 	checkSSO(s, "sso.", p)
 }
 
-// ValidateSSO checks a complete set of SSO settings, such as the personal
-// ones entered in the UI. Unlike the team config, every value is required.
+// ValidateSSO checks a set of SSO settings, such as the personal ones
+// entered in the UI. The start URL and region are required; the account and
+// role may be left empty, to be chosen after signing in.
 func ValidateSSO(s SSO) error {
 	var p problems
 	checkSSO(s, "", &p)
@@ -93,6 +94,11 @@ func ValidateSSO(s SSO) error {
 		return errors.New("invalid AWS settings:\n  - " + strings.Join(p, "\n  - "))
 	}
 	return nil
+}
+
+// ValidAccountID reports whether s looks like a 12-digit AWS account id.
+func ValidAccountID(s string) bool {
+	return accountIDRE.MatchString(s)
 }
 
 // ValidRegion reports whether s looks like an AWS region name.
@@ -107,14 +113,14 @@ func checkSSO(s SSO, prefix string, p *problems) {
 	if !awsRegionRE.MatchString(s.Region) {
 		p.add("%sregion %q must be an AWS region, e.g. eu-west-1", prefix, s.Region)
 	}
-	if !accountIDRE.MatchString(s.AccountID) {
+	if s.AccountID != "" && !accountIDRE.MatchString(s.AccountID) {
 		hint := ""
 		if prefix != "" {
 			hint = " (quote it in YAML)"
 		}
 		p.add("%saccountId %q must be a 12-digit AWS account id%s", prefix, s.AccountID, hint)
 	}
-	if !roleNameRE.MatchString(s.RoleName) {
+	if s.RoleName != "" && !roleNameRE.MatchString(s.RoleName) {
 		p.add("%sroleName %q must be the name of a permission set, e.g. ReadOnly", prefix, s.RoleName)
 	}
 }

@@ -29,6 +29,9 @@ type sessionItem struct {
 	awsx.NamedSession
 	// ReadOnly marks the team session, which is edited in plumb.yaml.
 	ReadOnly bool `json:"readOnly,omitempty"`
+	// RoleFixed marks a session whose account and role cannot be chosen:
+	// the team session when plumb.yaml sets both.
+	RoleFixed bool `json:"roleFixed,omitempty"`
 }
 
 // sessionsView is what the AWS sessions dialog shows.
@@ -121,8 +124,9 @@ func (s *Server) sessionsView(l awsx.Sessions) sessionsView {
 	items := make([]sessionItem, 0, len(l.Saved)+1)
 	if !team.SSO.IsEmpty() {
 		items = append(items, sessionItem{
-			NamedSession: awsx.NamedSession{ID: awsx.TeamSessionID, Alias: awsx.TeamSessionAlias, Settings: team},
+			NamedSession: awsx.NamedSession{ID: awsx.TeamSessionID, Alias: awsx.TeamSessionAlias, Settings: l.TeamSettings(team)},
 			ReadOnly:     true,
+			RoleFixed:    team.SSO.HasRole(),
 		})
 	}
 	for _, saved := range l.Saved {
@@ -251,6 +255,24 @@ func (s *Server) handleActivateSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.changeSessions(w, r, func(l awsx.Sessions) (awsx.Sessions, error) {
 		return l.Activate(id, s.teamSettings())
+	})
+}
+
+// handleChooseRole sets the account and role of a session, picked after
+// signing in. It works on the team session too: the choice is kept in the
+// personal store and fills what plumb.yaml leaves empty.
+func (s *Server) handleChooseRole(w http.ResponseWriter, r *http.Request) {
+	if !s.requireConnection(w) {
+		return
+	}
+	id := r.PathValue("id")
+	var in awsx.RoleChoice
+	if !decode(w, r, &in) {
+		return
+	}
+	choice := awsx.RoleChoice{AccountID: strings.TrimSpace(in.AccountID), RoleName: strings.TrimSpace(in.RoleName)}
+	s.changeSessions(w, r, func(l awsx.Sessions) (awsx.Sessions, error) {
+		return l.ChooseRole(id, choice, s.teamSettings())
 	})
 }
 

@@ -1,7 +1,7 @@
 // Pure helpers for the AWS settings dialog. The server validates again:
 // these checks only give feedback before saving.
 
-import type { AwsSession, AwsSettings } from './types';
+import type { AwsAccount, AwsSession, AwsSettings } from './types';
 
 /** Regions offered in the pickers; any other valid region can be typed. */
 export const AWS_REGIONS = [
@@ -67,8 +67,9 @@ export function validateForm(f: AwsSettingsForm): AwsSettingsErrors {
   const errors: AwsSettingsErrors = {};
   if (!isHttpsURL(s.sso.startUrl)) errors.startUrl = 'An https URL, e.g. https://my-org.awsapps.com/start';
   if (!REGION_RE.test(s.sso.region)) errors.ssoRegion = 'An AWS region, e.g. eu-west-1';
-  if (!ACCOUNT_RE.test(s.sso.accountId)) errors.accountId = 'A 12-digit AWS account id';
-  if (!ROLE_RE.test(s.sso.roleName)) errors.roleName = 'The name of a permission set, e.g. ReadOnly';
+  // Account and role may stay empty: they are then chosen after signing in.
+  if (s.sso.accountId && !ACCOUNT_RE.test(s.sso.accountId)) errors.accountId = 'A 12-digit AWS account id, or empty to choose after signing in';
+  if (s.sso.roleName && !ROLE_RE.test(s.sso.roleName)) errors.roleName = 'The name of a permission set, or empty to choose after signing in';
   if (s.region && !REGION_RE.test(s.region)) errors.logsRegion = 'An AWS region, or empty to use the SSO region';
   return errors;
 }
@@ -89,7 +90,19 @@ export function aliasError(alias: string, sessions: AwsSession[], ownId?: string
 
 /** One-line summary of where a session signs in. */
 export function describeSettings(s: AwsSettings): string {
-  return `${s.sso.accountId} · ${s.sso.roleName} · ${s.region || s.sso.region}`;
+  const region = s.region || s.sso.region;
+  if (!hasRole(s)) return `account and role chosen after sign-in · ${region}`;
+  return `${s.sso.accountId} · ${s.sso.roleName} · ${region}`;
+}
+
+/** True when both the account and the role are set. */
+export function hasRole(s: AwsSettings): boolean {
+  return !!s.sso.accountId && !!s.sso.roleName;
+}
+
+/** How an account is shown in the role chooser. */
+export function accountLabel(a: AwsAccount): string {
+  return a.name ? `${a.name} (${a.id})` : a.id;
 }
 
 export function sameSettings(a: AwsSettings, b: AwsSettings): boolean {

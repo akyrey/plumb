@@ -53,6 +53,14 @@
     await session.reconnect();
   }
 
+  const activeSession = $derived(view?.sessions.find((x) => x.id === view?.active));
+  const canChooseRole = $derived(!!session.boot?.canSignIn && !!activeSession && !activeSession.roleFixed);
+
+  function chooseRole() {
+    open = false;
+    session.roleChooserOpen = true;
+  }
+
   function manage() {
     open = false;
     session.awsSettingsOpen = true;
@@ -108,6 +116,9 @@
       {/if}
       {#if error}<div class="err-box small">{error}</div>{/if}
       <div class="sep"></div>
+      {#if canChooseRole}
+        <button class="ghost item manage" onclick={chooseRole} disabled={!!switching} data-testid="aws-choose-role">Change account or role…</button>
+      {/if}
       <button class="ghost item manage" onclick={manage} disabled={!!switching} data-testid="aws-session-manage">⚙ Manage sessions…</button>
     </div>
     <button class="backdrop" aria-label="Close" onclick={close}></button>

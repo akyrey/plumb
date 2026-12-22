@@ -12,6 +12,8 @@
   import ValueMenu from './components/ValueMenu.svelte';
   import Overlays from './components/Overlays.svelte';
   import SignIn from './components/SignIn.svelte';
+  import AwsRoleChooser from './components/AwsRoleChooser.svelte';
+  import AwsRoleDialog from './components/AwsRoleDialog.svelte';
   import Splitter from './components/Splitter.svelte';
   import AwsSessionsDialog from './components/AwsSessionsDialog.svelte';
   import TeamConfigDialog from './components/TeamConfigDialog.svelte';
@@ -46,6 +48,9 @@
   );
   const board = $derived(session.step?.mode === 'board' ? session.boot?.config.board : undefined);
   const profiles = $derived(session.step?.mode === 'profile' ? session.boot?.config.profiles : undefined);
+  const roleNotChosen = $derived(
+    boot?.identityError?.code === 'role_not_chosen' || boot?.catalogError?.code === 'role_not_chosen',
+  );
   const notConfigured = $derived(
     boot?.identityError?.code === 'not_configured' || boot?.catalogError?.code === 'not_configured',
   );
@@ -82,10 +87,15 @@
     {/if}
     {#if notConfigured}
       <div class="warn-box banner" data-testid="aws-not-configured">
-        <strong>Add an AWS session:</strong> plumb needs your SSO start URL, account and role to read logs.
+        <strong>Add an AWS session:</strong> plumb needs your SSO start URL and region to sign in.
         {#if boot.canConfigure}
           <button class="primary" onclick={() => (session.awsSettingsOpen = true)}>Add AWS session</button>
         {/if}
+      </div>
+    {:else if roleNotChosen && boot.awsSession}
+      <div class="warn-box banner" data-testid="aws-role-not-chosen">
+        <strong>Signed in.</strong> Choose the AWS account and role to read logs with:
+        {#key boot.awsSession.id}<AwsRoleChooser sessionId={boot.awsSession.id} />{/key}
       </div>
     {:else if boot.identityError || boot.catalogError}
       <div class="err-box banner">
@@ -143,6 +153,7 @@
   <ValueMenu />
   <Overlays />
   {#if session.awsSettingsOpen}<AwsSessionsDialog />{/if}
+  {#if session.roleChooserOpen}<AwsRoleDialog />{/if}
   {#if session.teamConfigOpen}<TeamConfigDialog />{/if}
   {#if session.paletteOpen}<CommandPalette />{/if}
 </div>

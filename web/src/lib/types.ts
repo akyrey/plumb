@@ -273,6 +273,15 @@ export interface AwsSession {
   settings: AwsSettings;
   /** The team session from plumb.yaml, which is edited there. */
   readOnly?: boolean;
+  /** True when the account and role cannot be chosen (plumb.yaml sets both). */
+  roleFixed?: boolean;
+}
+
+/** An AWS account the signed-in user can open (mirrors awsx.Account). */
+export interface AwsAccount {
+  id: string;
+  name: string;
+  email?: string;
 }
 
 export interface AwsSessionsView {

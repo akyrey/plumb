@@ -37,6 +37,9 @@ func errBody(err error) *errorBody {
 	if errors.Is(err, awsx.ErrNotConfigured) {
 		return &errorBody{Code: CodeNotConfigured, Message: err.Error()}
 	}
+	if errors.Is(err, awsx.ErrRoleNotChosen) {
+		return &errorBody{Code: CodeRoleNotChosen, Message: awsx.ErrRoleNotChosen.Error()}
+	}
 	if errors.Is(err, awsx.ErrCredentials) {
 		return &errorBody{Code: CodeCredentials, Message: err.Error()}
 	}
