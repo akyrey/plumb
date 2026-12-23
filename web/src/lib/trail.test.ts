@@ -24,6 +24,8 @@ import {
   withContext,
   setCompare,
   TRAIL_VERSION,
+  hold,
+  release,
   type Trail,
 } from './trail';
 
@@ -55,6 +57,31 @@ const errorsByEndpoint: SavedQuery = {
 };
 
 const ctx = { env: 'production', apps: [], range: { kind: 'relative' as const, ms: 3600000 } };
+
+describe('hold', () => {
+  const held = () => hold(addFilter(newTrail(ctx, stepFromSaved(errorsByEndpoint)), cfg, { field: 'account', op: 'eq', values: ['35'] }));
+
+  it('makes every step wait for Run, through a link, and releases only the current one', () => {
+    const t = decodeTrail(encodeTrail(held()))!;
+    expect(t.steps.map((s) => s.held)).toEqual([true, true]);
+    expect(release(t).steps.map((s) => s.held)).toEqual([true, undefined]);
+  });
+
+  it('leaves the views that decide on their own when to run', () => {
+    expect(current(hold(newTrail(ctx, { ...adHocStep(), mode: 'board' }))).held).toBeUndefined();
+  });
+
+  it('runs a drill-down, but keeps waiting when a filter is only removed', () => {
+    expect(current(groupBy(held(), cfg, 'route', false)).held).toBeUndefined();
+    expect(current(removeFilter(held(), cfg, 0)).held).toBe(true);
+    expect(current(removeFilter(release(held()), cfg, 0)).held).toBeUndefined();
+  });
+
+  it('refuses a link whose held flag is not a boolean', () => {
+    const t = newTrail(ctx, adHocStep());
+    expect(decodeTrail(encodeTrail({ ...t, steps: [{ ...t.steps[0], held: 'yes' as unknown as boolean }] }))).toBeNull();
+  });
+});
 
 describe('closeStep', () => {
   const three = () => {

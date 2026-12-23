@@ -1,14 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 
+async function run(page: Page) {
+  await page.getByTestId('run').click();
+  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+}
+
+/** Opens a Saved Query, which waits for Run, and runs it. */
 async function openSaved(page: Page, name: string) {
   await page.getByTestId('saved-queries').getByRole('button', { name }).click();
-  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+  await expect(page.getByTestId('not-run')).toBeVisible();
+  await run(page);
 }
 
 /** plumb opens on the Endpoint health board; swap it for an empty query in the same tab. */
 async function writeQuery(page: Page) {
   await page.getByTestId('board').getByRole('button', { name: 'Write a query instead' }).click();
-  await expect(page.getByTestId('status')).toContainText('rows', { timeout: 15_000 });
+  await expect(page.getByTestId('not-run')).toBeVisible();
+  await run(page);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -265,6 +273,94 @@ test('saves the current query as a Saved Query', async ({ page }) => {
   await expect(page.getByTestId('saved-queries')).toContainText('E2E client errors');
 });
 
+test('opens a Saved Query without running it, in one tab, keeping its draft', async ({ page }) => {
+  const runs: string[] = [];
+  await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/runs')) runs.push(r.url());
+  });
+  const tabs = page.getByTestId('tabs').getByTestId('tab');
+  const before = await tabs.count();
+  const list = page.getByTestId('saved-queries');
+  const text = page.getByTestId('query-text');
+
+  await list.getByRole('button', { name: 'Application errors' }).click();
+  await expect(page.getByTestId('not-run')).toBeVisible();
+  await page.getByTestId('range-button').click();
+  await page.getByTestId('range-pop').getByRole('button', { name: '3d', exact: true }).click();
+  await text.fill('fields @message\n| limit 7');
+  await list.getByRole('button', { name: 'Errors by type' }).click();
+  await expect(tabs).toHaveCount(before + 2);
+
+  // The same Saved Query again: back to its tab, still waiting, with what was typed.
+  await list.getByRole('button', { name: 'Application errors' }).click();
+  await expect(tabs).toHaveCount(before + 2);
+  await expect(text).toContainText('limit 7');
+  await page.reload();
+  await expect(page.getByTestId('not-run')).toBeVisible();
+  await expect(text).toContainText('limit 7');
+  expect(runs).toEqual([]);
+
+  await text.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('status')).toContainText('7 rows', { timeout: 15_000 });
+
+  // History opens without running too.
+  const ran = runs.length;
+  await page.getByTestId('sidebar').getByRole('button', { name: 'History' }).click();
+  await page.getByTestId('sidebar').getByRole('listitem').getByRole('button').first().click();
+  await expect(tabs).toHaveCount(before + 3);
+  await expect(text).toContainText('limit 7');
+  expect(runs).toHaveLength(ran);
+});
+
+test('updates a Saved Query without running it', async ({ page }) => {
+  const list = page.getByTestId('saved-queries');
+  await list.getByRole('button', { name: 'Slowest endpoints' }).click();
+  const text = page.getByTestId('query-text');
+  await text.fill('stats max(latency) as worst by route');
+  await page.getByTestId('revert-saved').click();
+  await expect(text).not.toContainText('worst');
+  await text.fill('stats max(latency) as worst by route');
+
+  await page.getByTestId('update-saved').click();
+  const dialog = page.getByRole('dialog', { name: 'Update Saved Query' });
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Slowest endpoints');
+  await dialog.getByLabel('Name', { exact: true }).fill('Worst endpoints (e2e)');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(list).toContainText('Worst endpoints (e2e)');
+  await expect(list).not.toContainText('Slowest endpoints');
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Worst endpoints (e2e)');
+  await expect(page.getByTestId('not-run')).toBeVisible();
+
+  // Another tab opened from the file has the new text.
+  await page.getByRole('button', { name: 'Close Worst endpoints (e2e)' }).click();
+  await list.getByRole('button', { name: 'Worst endpoints (e2e)' }).click();
+  await expect(text).toHaveText('stats max(latency) as worst by route');
+  await expect(page.getByTestId('revert-saved')).toHaveCount(0);
+});
+
+test('colors, checks and completes the query', async ({ page }) => {
+  await page.getByTestId('board').getByRole('button', { name: 'Write a query instead' }).click();
+  const text = page.getByTestId('query-text');
+  await text.fill('fitler status >= 500');
+  await expect(text.locator('.tok-command')).toHaveText('fitler');
+  await expect(text.locator('.cm-lintRange-warning')).toHaveText('fitler', { timeout: 5_000 });
+
+  await text.fill('');
+  await text.pressSequentially('filt');
+  const options = page.locator('.cm-tooltip-autocomplete');
+  await expect(options).toContainText('filterIndex');
+  await page.waitForTimeout(150); // CodeMirror ignores Enter right after the list opens
+  await page.keyboard.press('Enter');
+  await text.pressSequentially(' {{acc');
+  await expect(options).toContainText('account');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await expect(text).toHaveText('filter {{account}}');
+  await expect(page.getByTestId('param-account')).toBeVisible();
+});
+
 test('fills variables typed into a query, guessing their type', async ({ page }) => {
   await writeQuery(page);
   await page.getByTestId('query-text').fill('filter {{account}} and status >= {{min_status}}\n| stats count(*) as n by route');
@@ -362,7 +458,7 @@ test('starts a fresh query and closes steps of the Trail', async ({ page }) => {
   await writeQuery(page);
   await expect(crumbs).toHaveCount(1);
   await expect(crumbs.first()).toHaveText('Ad-hoc query');
-  await expect(page.getByTestId('query-text')).toHaveValue('sort @timestamp desc');
+  await expect(page.getByTestId('query-text')).toHaveText('sort @timestamp desc');
 });
 
 test('keeps each query in its own tab and switches between them', async ({ page }) => {
@@ -576,6 +672,7 @@ test('opens Saved Queries and looks up a pasted value from the command palette',
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(tabs).toHaveCount(before + 2);
+  await run(page);
   await expect(page.getByTestId('results-table')).toContainText('errors', { timeout: 15_000 });
 
   // Escape closes it without opening anything.

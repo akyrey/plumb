@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -110,12 +111,29 @@ func LoadQueryFile(path string) (SavedQuery, error) {
 	if err != nil {
 		return SavedQuery{}, fmt.Errorf("read %s: %w", path, err)
 	}
+	return parseQuery(path, data)
+}
+
+// parseQuery parses data as the Saved Query file at path, with its defaults.
+func parseQuery(path string, data []byte) (SavedQuery, error) {
 	var q SavedQuery
 	if err := yaml.UnmarshalWithOptions(data, &q, yaml.DisallowUnknownField()); err != nil {
 		return SavedQuery{}, fmt.Errorf("%s: %s", path, yaml.FormatError(err, false, true))
 	}
 	q.ID = QueryID(filepath.Base(path))
+	q.Params = defaultParamTypes(q.Params)
 	return q, nil
+}
+
+// defaultParamTypes returns params with the plain ones that name no type as strings.
+func defaultParamTypes(params []Param) []Param {
+	out := slices.Clone(params)
+	for i := range out {
+		if out[i].Type == "" && out[i].Field == "" {
+			out[i].Type = TypeString
+		}
+	}
+	return out
 }
 
 // QueryID derives a Saved Query ID from its file name.
@@ -143,14 +161,6 @@ func applyDefaults(cfg *Config) {
 		if f.Type == "" {
 			f.Type = TypeString
 			cfg.CanonicalFields[name] = f
-		}
-	}
-	for i := range cfg.Queries {
-		for j := range cfg.Queries[i].Params {
-			p := &cfg.Queries[i].Params[j]
-			if p.Type == "" && p.Field == "" {
-				p.Type = TypeString
-			}
 		}
 	}
 }

@@ -95,6 +95,8 @@ export interface Step {
   compare?: Compare;
   /** Profile (D55): the Canonical Field summarised; its value is the step's filter on it (profile.ts). */
   profile?: string;
+  /** Opened but not run yet: it waits for Run, through reloads and changes to its Context (D60). */
+  held?: boolean;
 }
 
 export type StepMode = 'query' | 'entries' | 'jobs' | 'board' | 'profile';
@@ -120,10 +122,11 @@ export function current(t: Trail): Step {
 /**
  * Appends a step after the cursor, discarding any steps ahead of it. A new
  * step starts without Compare: its Baseline is a second billed query, run
- * only when the user turns it on (D54).
+ * only when the user turns it on (D54). It is not held: drilling down asks
+ * for its results.
  */
 export function push(t: Trail, step: Step): Trail {
-  const { compare: _compare, ...next } = step;
+  const { compare: _compare, held: _held, ...next } = step;
   return { ...t, steps: [...t.steps.slice(0, t.cursor + 1), next], cursor: t.cursor + 1 };
 }
 
@@ -131,6 +134,28 @@ export function push(t: Trail, step: Step): Trail {
 export function replaceCurrent(t: Trail, patch: Partial<Step>): Trail {
   const steps = t.steps.map((s, i) => (i === t.cursor ? { ...s, ...patch } : s));
   return { ...t, steps };
+}
+
+/** Views that run on their own rules (see Board.needsManualRun), so they are never held as queries are. */
+const SELF_RUNNING: readonly StepMode[] = ['board', 'profile'];
+
+function holdStep(s: Step): Step {
+  return SELF_RUNNING.includes(s.mode) ? s : { ...s, held: true };
+}
+
+/** A Trail to open without running it: each of its steps waits for Run. */
+export function hold(t: Trail): Trail {
+  return { ...t, steps: t.steps.map(holdStep) };
+}
+
+/** Lets the current step run. */
+export function release(t: Trail): Trail {
+  return { ...t, steps: t.steps.map((s, i) => (i === t.cursor && s.held ? withoutHold(s) : s)) };
+}
+
+function withoutHold(s: Step): Step {
+  const { held: _held, ...rest } = s;
+  return rest;
 }
 
 export function goTo(t: Trail, index: number): Trail {
@@ -243,13 +268,15 @@ export function removeFilter(t: Trail, cfg: ConfigSummary, index: number): Trail
   const s = current(t);
   const removed = s.filters[index];
   if (!removed) return t;
-  return push(t, {
+  const next = push(t, {
     ...s,
     id: newId(),
     label: `without ${describeFilter(cfg, removed)}`,
     filters: s.filters.filter((_, i) => i !== index),
     requestSet: undefined,
   });
+  // Still preparing a query that has not run: keep waiting.
+  return s.held ? replaceCurrent(next, { held: true }) : next;
 }
 
 /** Group the current step's entries by a field. */
@@ -540,6 +567,7 @@ function isValidView(x: Step): boolean {
     (x.boardSort === undefined || isBoardSort(x.boardSort)) &&
     (x.compare === undefined || isValidCompare(x.compare)) &&
     (x.profile === undefined || typeof x.profile === 'string') &&
+    (x.held === undefined || typeof x.held === 'boolean') &&
     isValidJobsView(x)
   );
 }

@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { get } from '../lib/api';
   import { session } from '../lib/session.svelte';
-  import { decodeTrail } from '../lib/trail';
   import { paletteItems, type PaletteItem } from '../lib/palette';
   import type { HistoryEntry, SavedTrail } from '../lib/types';
 
@@ -44,15 +43,6 @@
     session.paletteOpen = false;
   }
 
-  function openEncoded(encoded: string) {
-    const t = decodeTrail(encoded);
-    if (!t) {
-      session.notify('This Trail could not be read (saved by an older version?)', 'error');
-      return;
-    }
-    session.openTrail(t);
-  }
-
   function run(item: PaletteItem) {
     close();
     const a = item.action;
@@ -68,7 +58,7 @@
         return;
       }
       case 'trail':
-        openEncoded(a.encoded);
+        session.openStoredTrail(a.encoded);
         return;
       case 'find':
         session.openFind(a.filter, a.timeline);

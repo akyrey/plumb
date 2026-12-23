@@ -153,6 +153,42 @@ func (s *Server) handleSaveQuery(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]string{"id": req.ID, "path": path})
 }
 
+type editQueryRequest struct {
+	Query config.SavedQuery `json:"query"`
+}
+
+// handleEditQuery changes an existing Saved Query in place, keeping its
+// file, comments and follow-ups. Like handleSaveQuery it never touches git.
+func (s *Server) handleEditQuery(w http.ResponseWriter, r *http.Request) {
+	var req editQueryRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if !s.requireWritable(w) {
+		return
+	}
+	id := r.PathValue("id")
+	path, err := config.EditQuery(s.state().cfg, id, req.Query)
+	switch {
+	case errors.Is(err, config.ErrQueryNotFound):
+		fail(w, http.StatusNotFound, CodeNotFound, err.Error())
+		return
+	case errors.Is(err, config.ErrQueryStale):
+		fail(w, http.StatusConflict, CodeConflict, err.Error())
+		return
+	case err != nil:
+		fail(w, http.StatusBadRequest, CodeBadRequest, err.Error())
+		return
+	}
+	if _, err := s.reload(); err != nil {
+		fail(w, http.StatusUnprocessableEntity, CodeConfig, err.Error())
+		return
+	}
+	ok(w, map[string]string{"id": id, "path": path})
+}
+
 func withoutQuery(qs []config.SavedQuery, id string) []config.SavedQuery {
 	out := make([]config.SavedQuery, 0, len(qs))
 	for _, q := range qs {

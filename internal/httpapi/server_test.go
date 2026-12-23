@@ -538,6 +538,35 @@ func TestRangeTooLong(t *testing.T) {
 	}
 }
 
+func TestEditQuery(t *testing.T) {
+	h := newHarness(t, nil)
+	q := map[string]any{"name": "Mine", "query": "fields @message"}
+	if rec, _ := h.do("POST", "/api/saved-queries", map[string]any{"id": "mine", "query": q}); rec.Code != 200 {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	edit := map[string]any{"query": map[string]any{"name": "Mine too", "query": "fields @log"}}
+	if rec, _ := h.do("PUT", "/api/saved-queries/mine", edit); rec.Code != 200 {
+		t.Fatalf("edit = %d %s", rec.Code, rec.Body)
+	}
+	if _, env := h.do("GET", "/api/bootstrap", nil); !strings.Contains(string(env.Data), `"Mine too"`) {
+		t.Error("edited query not reloaded")
+	}
+	if rec, _ := h.do("PUT", "/api/saved-queries/unknown", edit); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown id = %d", rec.Code)
+	}
+	bad := map[string]any{"query": map[string]any{"name": "", "query": "x"}}
+	if rec, _ := h.do("PUT", "/api/saved-queries/mine", bad); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid = %d", rec.Code)
+	}
+	file := filepath.Join(h.cfgDir, "queries", "mine.yaml")
+	if err := os.WriteFile(file, []byte("name: Pulled\nquery: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := h.do("PUT", "/api/saved-queries/mine", edit); rec.Code != http.StatusConflict {
+		t.Errorf("changed on disk = %d", rec.Code)
+	}
+}
+
 func TestSaveQueryRejectsYmlTwin(t *testing.T) {
 	h := newHarness(t, nil)
 	os.WriteFile(filepath.Join(h.cfgDir, "queries", "twin.yml"), []byte("name: T\nquery: x\n"), 0o644)

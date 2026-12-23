@@ -8,11 +8,13 @@ import {
   singleTab,
   switchTab,
   tabFor,
+  tabForSaved,
+  relabelSaved,
   tabLabel,
   withActiveTrail,
   type Tabs,
 } from './tabs';
-import { adHocStep, newTrail, push, type Trail } from './trail';
+import { adHocStep, current, newTrail, push, type Trail } from './trail';
 
 const ctx = { env: 'staging', apps: [], range: { kind: 'relative' as const, ms: 3600000 } };
 const trail = (label: string): Trail => newTrail(ctx, { ...adHocStep(), label });
@@ -52,6 +54,28 @@ describe('opening and switching', () => {
     expect(activeTab(after).trail.steps).toHaveLength(2);
     expect(activeTab(before).trail.steps).toHaveLength(1);
     expect(after.list[0]).toBe(before.list[0]);
+  });
+});
+
+describe('tabs of a Saved Query', () => {
+  const saved = (label: string): Trail => newTrail(ctx, { ...adHocStep(), label, queryId: 'errors' });
+
+  it('finds the tab opened on it, drilled down or not, the active one first', () => {
+    const t = openTab(three(), push(saved('Errors'), { ...adHocStep(), label: 'drill' }));
+    expect(tabForSaved(switchTab(t, t.list[0].id), 'errors')).toBe(t.active);
+    const twice = openTab(t, saved('Errors'));
+    expect(tabForSaved(twice, 'errors')).toBe(twice.active);
+    expect(tabForSaved(t, 'other')).toBeUndefined();
+  });
+
+  it('is not found by a query only drilled into', () => {
+    const t = singleTab(push(trail('a'), current(saved('Errors'))));
+    expect(tabForSaved(t, 'errors')).toBeUndefined();
+  });
+
+  it('follows a rename, except for steps with their own label', () => {
+    const t = openTab(singleTab(saved('Errors')), saved('Account = 35'));
+    expect(labels(relabelSaved(t, 'errors', 'Errors', 'Failures'))).toEqual(['Failures', 'Account = 35']);
   });
 });
 

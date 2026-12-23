@@ -6,6 +6,7 @@
   import { resolve } from '../lib/time';
   import { kindOf, kindOptions, reconcileParams, upsertParam, valuesFor, withKind, type ParamKind } from '../lib/params';
   import type { Param, RunResponse } from '../lib/types';
+  import QueryEditor from './QueryEditor.svelte';
   import SaveQueryDialog from './SaveQueryDialog.svelte';
   import CollapseButton from './CollapseButton.svelte';
   import MultiPicker from './MultiPicker.svelte';
@@ -24,7 +25,7 @@
   let declared = $state<Param[]>([]);
   let compiled = $state('');
   let showCompiled = $state(false);
-  let saving = $state(false);
+  let saving = $state<'new' | 'update' | null>(null);
   let lastStepId = '';
 
   // Reset the drafts whenever the current step changes.
@@ -47,6 +48,22 @@
       JSON.stringify(paramValues) !== JSON.stringify(valuesFor(params, step.paramValues ?? {})) ||
       JSON.stringify(params) !== JSON.stringify(step.params ?? []),
   );
+
+  // Never on a query that has not run: keepDraft would clear it mid-click and move the buttons beside it.
+  const changedSinceRun = $derived(edited && !step.held);
+
+  // The tab may hold another text than the Saved Query it came from: edited, or changed in the file since.
+  const differs = $derived(!!saved && text.trim() !== saved.query.trim());
+
+  function revert() {
+    if (!saved) return;
+    text = saved.query;
+    declared = [...(saved.params ?? [])];
+  }
+
+  function keepDraft() {
+    if (edited && step.id === lastStepId) session.keepDraft({ text, params, paramValues });
+  }
 
   function run() {
     session.update((t) => replaceCurrent(t, { text, params, paramValues }), { push: false, force: true });
@@ -106,6 +123,7 @@
   class:collapsed={layout.collapsed('editor')}
   style:height={!layout.collapsed('editor') && layout.size('editor') ? `${layout.size('editor')}px` : undefined}
   data-testid="editor"
+  onfocusout={keepDraft}
 >
   <div class="title">
     <CollapseButton panel="editor" name="query editor" />
@@ -119,7 +137,7 @@
       {#if running}
         <button class="danger" onclick={() => session.cancel()}>Cancel</button>
       {:else}
-        <button class="primary" onclick={run} data-testid="run">Run{edited ? ' (edited)' : ''}</button>
+        <button class="primary" onclick={run} data-testid="run">Run{changedSinceRun ? ' (edited)' : ''}</button>
       {/if}
       <button class:active={session.tailOpen} onclick={() => (session.tailOpen = !session.tailOpen)} data-testid="tail-toggle"
         >{session.tailOpen ? '■ Stop Live Tail' : '▶ Live Tail'}</button
@@ -187,28 +205,30 @@
     </div>
   {/if}
 
-  <textarea
-    class="mono"
-    rows={Math.min(10, Math.max(3, text.split('\n').length))}
-    bind:value={text}
-    onkeydown={onKey}
-    spellcheck="false"
-    aria-label="Insights query"
-    data-testid="query-text"></textarea>
+  <QueryEditor bind:value={text} onrun={run} context={() => ({ cfg, sources: step.sources, params, rows: session.run.rows })} />
 
   <div class="row actions">
     {#if running}
       <button class="danger" onclick={() => session.cancel()}>Cancel</button>
     {:else}
-      <button class="primary" onclick={run} data-testid="run">Run{edited ? ' (edited)' : ''} <span class="kbd">⌘↵</span></button>
+      <button class="primary" onclick={run} data-testid="run">Run{changedSinceRun ? ' (edited)' : ''} <span class="kbd">⌘↵</span></button>
     {/if}
     <select value={step.limit ?? DEFAULT_LIMIT} onchange={(e) => setLimit(Number(e.currentTarget.value))} title="Maximum rows returned">
       <option value={DEFAULT_LIMIT}>{formatCount(DEFAULT_LIMIT)} rows</option>
       <option value={MAX_LIMIT}>{formatCount(MAX_LIMIT)} rows (max)</option>
     </select>
     <button onclick={toggleCompiled}>{showCompiled ? 'Hide' : 'Show'} generated query</button>
+    {#if saved}
+      <button
+        onclick={() => (saving = 'update')}
+        disabled={session.configReadOnly}
+        title={session.configReadOnly ? 'The team config comes from git and is read-only: change Saved Queries in the repository' : `Change “${saved.name}”: its name, description, tags and this query`}
+        data-testid="update-saved">Update Saved Query…</button
+      >
+      {#if differs}<button onclick={revert} title="Put back the text of “{saved.name}”" data-testid="revert-saved">Revert</button>{/if}
+    {/if}
     <button
-      onclick={() => (saving = true)}
+      onclick={() => (saving = 'new')}
       disabled={session.configReadOnly}
       title={session.configReadOnly ? 'The team config comes from git and is read-only: add Saved Queries in the repository' : undefined}
       >Save as Saved Query…</button
@@ -229,7 +249,7 @@
 </section>
 
 {#if saving}
-  <SaveQueryDialog text={text} sources={step.sources} {params} name={step.label} onclose={() => (saving = false)} />
+  <SaveQueryDialog {text} sources={step.sources} {params} name={step.label} editing={saving === 'update' ? saved : undefined} onclose={() => (saving = null)} />
 {/if}
 
 <style>
@@ -251,7 +271,6 @@
   .param { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
   .param-head { display: flex; align-items: center; gap: 4px; }
   .kind { font-size: 11px; padding: 0 2px; }
-  textarea { width: 100%; resize: vertical; line-height: 1.5; }
   .kbd { opacity: 0.7; font-size: 11px; margin-left: 4px; }
   .active { background: var(--accent-soft); border-color: var(--accent); }
   .compiled { display: flex; gap: 8px; align-items: flex-start; }
