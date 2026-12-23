@@ -136,15 +136,15 @@ export interface ColumnLayout {
   numeric: boolean;
 }
 
-/** Sizes each column from its header and a sample of its values. */
-export function columnLayout(rows: DisplayRow[], cols: string[]): ColumnLayout[] {
+/** Sizes each column from its header and a sample of its values, as text shows them. */
+export function columnLayout(rows: DisplayRow[], cols: string[], text = cellValue): ColumnLayout[] {
   const sample = rows.slice(0, SIZING_SAMPLE);
   return cols.map((col) => {
     let chars = col.length;
     let numeric = sample.length > 0;
     let seen = 0;
     for (const row of sample) {
-      const v = cellValue(row, col);
+      const v = text(row, col);
       chars = Math.max(chars, v.length);
       if (v === '') continue;
       seen++;

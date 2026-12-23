@@ -7,7 +7,7 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: {} },
-    { name: 'gateway', match: {} },
+    { name: 'gateway', label: 'API gateway', match: {} },
     { name: 'application', match: {} },
   ],
   canonicalFields: {
@@ -44,7 +44,7 @@ describe('narrowSources', () => {
     const t = narrowSources(newTrail(ctx, adHocStep()), cfg, 'gateway', 'eq');
     expect(t.steps).toHaveLength(2);
     expect(current(t).sources).toEqual(['gateway']);
-    expect(current(t).label).toBe('Log Source = gateway');
+    expect(current(t).label).toBe('Log Source = API gateway');
   });
 
   it('excludes one Log Source from those selected, or from all when none is', () => {

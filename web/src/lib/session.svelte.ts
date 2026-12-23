@@ -5,6 +5,7 @@
 import { ApiError, del, get, post, put } from './api';
 import type { Bootstrap, Filter, QueryResult, QueryStats, RequestSet, Row, RunResponse, SavedQuery } from './types';
 import { resolve, span, type TimeRange } from './time';
+import { sourceLabel } from './sourceLabel';
 import * as T from './trail';
 import * as P from './patterns';
 import * as Tabs from './tabs';
@@ -366,7 +367,7 @@ class Session {
     const trail = this.trail;
     if (!trail) return;
     const next = T.narrowSources(trail, this.cfg, source, op);
-    if (next === trail) this.notify(`Can't ${op === 'eq' ? 'filter on' : 'exclude'} Log Source ${source} here`, 'error');
+    if (next === trail) this.notify(`Can't ${op === 'eq' ? 'filter on' : 'exclude'} Log Source ${sourceLabel(this.cfg.sources, source)} here`, 'error');
     else this.setTrail(next, { push: true });
   }
 

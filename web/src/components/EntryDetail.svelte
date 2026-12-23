@@ -2,6 +2,7 @@
   // The side panel with one row of a DataTable as a JSON tree, resizable.
   import { session } from '../lib/session.svelte';
   import { sourceColorClass } from '../lib/sourceColors';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { layout } from '../lib/layout.svelte';
   import { TIMESTAMP, type DisplayRow } from '../lib/results';
   import { parseTimestamp } from '../lib/timeline';
@@ -40,7 +41,7 @@
 <aside class="detail" data-testid="detail" bind:this={el} style:width="{layout.size('detail') ?? 480}px">
   <div class="detail-head">
     <strong>{title}</strong>
-    {#if row.source}<span class="src {sourceColorClass(session.cfg.sources, row.source)}">{row.source}</span>{/if}
+    {#if row.source}<span class="src {sourceColorClass(session.cfg.sources, row.source)}">{sourceLabel(session.cfg.sources, row.source)}</span>{/if}
     <span class="spacer"></span>
     <button class="ghost" onclick={copy}>Copy JSON</button>
     <button class="ghost" aria-label="Close" onclick={onclose}>✕</button>

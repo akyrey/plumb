@@ -6,6 +6,7 @@
   import type { BoardSortKey } from '../lib/trail';
   import type { BoardConfig } from '../lib/types';
   import { formatBytes, formatCount } from '../lib/results';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { parseBin } from '../lib/time';
 
   const { board }: { board: BoardConfig } = $props();
@@ -72,7 +73,7 @@
 <section class="board" data-testid="board">
   <div class="head">
     <h2>{board.name}</h2>
-    <span class="muted">per Endpoint, from {board.source}</span>
+    <span class="muted">per Endpoint, from {sourceLabel(session.cfg.sources, board.source)}</span>
     {#if busy}<span class="muted"><span class="spin">◌</span> Running…</span>{/if}
     {#if run.phase === 'done'}
       <span class="muted" title="Billed by Logs Insights: the board's query{board.trend ? ' and its sparkline query' : ''}"
@@ -145,7 +146,7 @@
       </table>
     </div>
   {:else if run.phase === 'done'}
-    <div class="empty muted">No Requests in {board.source} for this range and these Apps.</div>
+    <div class="empty muted">No Requests in {sourceLabel(session.cfg.sources, board.source)} for this range and these Apps.</div>
   {/if}
 </section>
 

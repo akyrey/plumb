@@ -4,6 +4,7 @@
   import { visibleTicks } from '../lib/timeline';
   import { hitTest, layoutTimeline, type Hit } from '../lib/timelineLayout';
   import { drawTimeline, readPalette } from '../lib/timelineDraw';
+  import { sourceLabel } from '../lib/sourceLabel';
   import type { TimelineAlign } from '../lib/trail';
   import type { LogSource } from '../lib/types';
   import { formatOffset } from '../lib/timelineLayout';
@@ -135,7 +136,7 @@
       case 'label':
         return `${r.id}\n${duration(r.start, r.end)} total · ${r.jobs.length} job(s) · ${r.errors} error(s)${incomplete.has(r.id) ? '\nPossibly incomplete: the row limit was reached. Open it to load all its entries.' : ''}${single ? '' : '\nClick to open its timeline'}`;
       case 'tick':
-        return `${new Date(hit.tick.t).toISOString().slice(11, 23)} · ${hit.tick.source || 'other'}${r.apps.length > 1 ? ` · ${hit.tick.app}` : ''}\n${hit.tick.message.slice(0, 160)}`;
+        return `${new Date(hit.tick.t).toISOString().slice(11, 23)} · ${sourceLabel(sources, hit.tick.source || 'other')}${r.apps.length > 1 ? ` · ${hit.tick.app}` : ''}\n${hit.tick.message.slice(0, 160)}`;
       case 'attempt': {
         const job = r.jobs.find((j) => j.id === hit.jobId)!;
         const a = job.attempts[hit.attempt];
@@ -168,7 +169,7 @@
 <ul class="sr-only" aria-label={single ? 'Entries of this Request' : 'Requests in this timeline'}>
   {#if single}
     {#each entryList as t (t.row)}
-      <li><button onclick={() => onselect(t.row)}>{new Date(t.t).toISOString().slice(11, 23)} {t.source} {t.message.slice(0, 80)}</button></li>
+      <li><button onclick={() => onselect(t.row)}>{new Date(t.t).toISOString().slice(11, 23)} {sourceLabel(sources, t.source)} {t.message.slice(0, 80)}</button></li>
     {/each}
   {:else}
     {#each order as id (id)}

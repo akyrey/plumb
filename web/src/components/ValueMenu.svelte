@@ -2,6 +2,7 @@
   import { session } from '../lib/session.svelte';
   import { canonicalOf } from '../lib/trail';
   import { SOURCE } from '../lib/results';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { isBinColumn } from '../lib/insightsText';
   import { parseBin, parseInsightsTime } from '../lib/time';
   import { canProfile, fieldLabel } from '../lib/profile';
@@ -30,7 +31,8 @@
   const restarts = $derived(m?.local ? ' (restarts Live Tail)' : '');
   /** A value of a profiled Canonical Field (an account, an API key): it can open that profile (D55). */
   const profileField = $derived(m && m.value && canonical && canProfile(session.cfg, canonical) ? canonical : undefined);
-  const short = $derived(m && m.value.length > 40 ? m.value.slice(0, 40) + '…' : (m?.value ?? ''));
+  const shown = $derived(m && isSource ? sourceLabel(session.cfg.sources, m.value) : (m?.value ?? ''));
+  const short = $derived(shown.length > 40 ? shown.slice(0, 40) + '…' : shown);
 
   function close() {
     session.menu = null;

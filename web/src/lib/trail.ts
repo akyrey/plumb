@@ -8,6 +8,7 @@ import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARNING, type SortKey } fro
 import { AGGREGATING, commandName, groupByColumns, isBinColumn, quotePath, splitPipeline } from './insightsText';
 import { JOB_FILTERS, NAME_SORT_KEYS, RUN_SORT_KEYS, type JobFilter, type JobSort } from './jobs';
 import { isValidCompare, type Compare } from './compare';
+import { sourceLabel } from './sourceLabel';
 
 export const TRAIL_VERSION = 1;
 export const DEFAULT_ENTRIES_TEXT = 'sort @timestamp desc';
@@ -261,7 +262,7 @@ export function narrowSources(t: Trail, cfg: ConfigSummary, source: string, op: 
   const base = s.sources.length ? s.sources : all;
   const sources = op === 'eq' ? [source] : base.filter((n) => n !== source);
   if (!sources.length) return t;
-  return push(t, { ...s, id: newId(), label: `Log Source ${op === 'eq' ? '=' : '≠'} ${source}`, sources, requestSet: undefined });
+  return push(t, { ...s, id: newId(), label: `Log Source ${op === 'eq' ? '=' : '≠'} ${sourceLabel(cfg.sources, source)}`, sources, requestSet: undefined });
 }
 
 export function removeFilter(t: Trail, cfg: ConfigSummary, index: number): Trail {

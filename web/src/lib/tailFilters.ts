@@ -5,6 +5,7 @@
 import type { ConfigSummary, Filter } from './types';
 import { facetValue, type FacetSpec } from './facets';
 import { SOURCE, type DisplayRow } from './results';
+import { sourceLabel } from './sourceLabel';
 import { canonicalOf, current, describeFilter, newId, push, type Trail } from './trail';
 
 /** canonical: a Canonical Field, read per Log Source; raw: a JSON path; source: the Log Source. */
@@ -108,22 +109,26 @@ function fieldName(cfg: ConfigSummary, f: TailFilter): string {
   return f.field;
 }
 
+function valueText(cfg: ConfigSummary, f: TailFilter): string {
+  return f.kind === 'source' ? sourceLabel(cfg.sources, f.value) : f.value;
+}
+
 /** Chips in filter order: one per field's show-only values, one per hidden value. */
 export function tailFilterChips(cfg: ConfigSummary, filters: readonly TailFilter[]): TailFilterChip[] {
   const chips: TailFilterChip[] = [];
   for (const f of filters) {
     if (f.op === 'neq') {
-      chips.push({ key: `neq:${groupKey(f)}:${f.value}`, label: `${fieldName(cfg, f)} ≠ ${f.value}`, filters: [f] });
+      chips.push({ key: `neq:${groupKey(f)}:${f.value}`, label: `${fieldName(cfg, f)} ≠ ${valueText(cfg, f)}`, filters: [f] });
       continue;
     }
     const key = `eq:${groupKey(f)}`;
     const at = chips.findIndex((c) => c.key === key);
     if (at < 0) {
-      chips.push({ key, label: `${fieldName(cfg, f)} = ${f.value}`, filters: [f] });
+      chips.push({ key, label: `${fieldName(cfg, f)} = ${valueText(cfg, f)}`, filters: [f] });
       continue;
     }
     const group = [...chips[at].filters, f];
-    chips[at] = { key, label: `${fieldName(cfg, f)} = ${group.map((g) => g.value).join(' or ')}`, filters: group };
+    chips[at] = { key, label: `${fieldName(cfg, f)} = ${group.map((g) => valueText(cfg, g)).join(' or ')}`, filters: group };
   }
   return chips;
 }

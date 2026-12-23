@@ -8,6 +8,7 @@
   import { computeFacets, FACET_TOP, facetSpecs, splitTop, type Facet, type FacetValue } from '../lib/facets';
   import { formatCount, type DisplayRow } from '../lib/results';
   import { sourceColorClass } from '../lib/sourceColors';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { menuScope } from '../lib/tailMenu';
   import CollapseButton from './CollapseButton.svelte';
   import Splitter from './Splitter.svelte';
@@ -65,10 +66,10 @@
           {/if}
         </div>
         {#each shown as v (v.value)}
-          <button class="value" title="{v.value}: {v.count}" onclick={(e) => openMenu(e, facet, v)}>
+          <button class="value" title="{facet.spec.kind === 'source' ? sourceLabel(session.cfg.sources, v.value) : v.value}: {v.count}" onclick={(e) => openMenu(e, facet, v)}>
             <span class="bar" style:width="{percent(v.count, facet.total)}%"></span>
             {#if facet.spec.kind === 'source'}
-              <span class="name"><span class="src {sourceColorClass(session.cfg.sources, v.value)}">{v.value}</span></span>
+              <span class="name"><span class="src {sourceColorClass(session.cfg.sources, v.value)}">{sourceLabel(session.cfg.sources, v.value)}</span></span>
             {:else}
               <span class="name mono">{v.value}</span>
             {/if}

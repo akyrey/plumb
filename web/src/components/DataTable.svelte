@@ -5,6 +5,7 @@
   import { session } from '../lib/session.svelte';
   import { parseTimestamp } from '../lib/timeline';
   import { sourceColorClass } from '../lib/sourceColors';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { menuScope } from '../lib/tailMenu';
   import { cellValue, columnLayout, gridTemplate, SOURCE, TIMESTAMP, type DisplayRow } from '../lib/results';
 
@@ -50,7 +51,9 @@
     scroller.scrollTop = Math.max(0, top - (clientHeight - ROW_HEIGHT) / 2);
   });
 
-  const colLayout = $derived(columnLayout(rows, columns));
+  const sourceText = (name: string) => sourceLabel(session.cfg.sources, name);
+  const shownValue = (row: DisplayRow, col: string) => (col === SOURCE ? sourceText(row.source) : cellValue(row, col));
+  const colLayout = $derived(columnLayout(rows, columns, shownValue));
   const template = $derived(gridTemplate(colLayout));
 
   function openMenu(e: MouseEvent, row: DisplayRow, col: string) {
@@ -90,10 +93,10 @@
         tabindex="0"
       >
         {#each columns as col, c (col)}
-          {@const v = cellValue(row, col)}
+          {@const v = shownValue(row, col)}
           <div class="cell" class:mono={col !== SOURCE} class:num={colLayout[c]?.numeric} title={v}>
             {#if col === SOURCE}
-              <span class="src {sourceColorClass(session.cfg.sources, row.source)}">{row.source || '—'}</span>
+              <span class="src {sourceColorClass(session.cfg.sources, row.source)}">{sourceText(row.source) || '—'}</span>
             {:else}
               <button class="val" onclick={(e) => openMenu(e, row, col)}><span>{v}</span></button>
             {/if}

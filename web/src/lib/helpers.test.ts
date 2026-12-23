@@ -98,6 +98,7 @@ describe('column layout', () => {
   it('right-aligns columns whose values are all numbers', () => {
     const layout = columnLayout(rows, ['level', 'count']);
     expect(layout.map((c) => c.numeric)).toEqual([false, true]);
+    expect(columnLayout(rows, ['level'], () => 'x'.repeat(30))[0].min).toBeGreaterThan(layout[0].min);
     expect(columnLayout(prepare([{ a: '' }]), ['a'])[0].numeric).toBe(false);
   });
 

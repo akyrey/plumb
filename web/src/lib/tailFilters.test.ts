@@ -20,7 +20,7 @@ const cfg: ConfigSummary = {
   region: 'eu-west-1',
   sources: [
     { name: 'access', match: {} },
-    { name: 'gateway', match: {} },
+    { name: 'gateway', label: 'API gateway', match: {} },
     { name: 'application', match: {} },
   ],
   canonicalFields: {
@@ -166,8 +166,10 @@ describe('tailFilterChips', () => {
       tailFilterFor(cfg, SOURCE, 'gateway', 'eq'),
     ];
     const chips = tailFilterChips(cfg, filters);
-    expect(chips.map((c) => c.label)).toEqual(['Account = 7 or 9', 'Status ≠ 500', 'Log Source = gateway']);
+    expect(chips.map((c) => c.label)).toEqual(['Account = 7 or 9', 'Status ≠ 500', 'Log Source = API gateway']);
     expect(chips[0].filters).toEqual([filters[0], filters[2]]);
+    const both = tailFilterChips(cfg, withShownSources([], ['access', 'gateway']));
+    expect(both.map((c) => c.label)).toEqual(['Log Source = access or API gateway']);
   });
 });
 

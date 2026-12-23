@@ -76,9 +76,9 @@ test('drills from errors by endpoint into the failing requests logs', async ({ p
 
   await expect(page.getByTestId('filters')).toContainText('Request Set', { timeout: 15_000 });
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
-  await expect(table).toContainText('application', { timeout: 15_000 });
-  await expect(table).toContainText('gateway');
-  await expect(table).toContainText('access');
+  await expect(table).toContainText('Application', { timeout: 15_000 });
+  await expect(table).toContainText('Gateway');
+  await expect(table).toContainText('Access');
 
   // Back to the first step through the Trail.
   await page.getByTestId('trail').locator('.crumb').first().click();
@@ -580,7 +580,7 @@ test('opens the timeline of a Request from its request id and switches views', a
   await expect(page.getByTestId('timeline')).toBeVisible();
   await expect(page.getByTestId('trail').locator('.crumb')).toHaveCount(2);
   await expect(page.getByTestId('range-button')).toContainText('Step:');
-  await expect(table).toContainText('access');
+  await expect(table).toContainText('Access');
 
   await page.getByTestId('view-table').click();
   await expect(panel).toBeHidden();
@@ -616,7 +616,7 @@ test('shows every log around a Request entry, without its filters', async ({ pag
   // The entry it was opened from is selected, among entries of other Requests and Log Sources.
   await expect(table.locator('.row.selected')).toHaveCount(1);
   await expect(page.getByTestId('detail')).toBeVisible();
-  await expect(table).toContainText('access');
+  await expect(table).toContainText('Access');
 
   // The value menu offers it too.
   await table.locator('.row.selected .val').filter({ hasText: /\S/ }).nth(1).click();
@@ -759,7 +759,7 @@ test('shows facets for a Saved Query ending in fields and filters on one', async
   await expect(facets.getByTestId('facet-level')).toContainText('Level');
   await expect(facets.getByTestId('facet-message')).toBeVisible();
   // One Log Source on the step: its rows are attributed to it.
-  await expect(facets.getByTestId(`facet-@source`)).toContainText('application');
+  await expect(facets.getByTestId(`facet-@source`)).toContainText('Application');
 
   const account = facets.getByTestId('facet-account');
   const first = account.locator('button.value').first();

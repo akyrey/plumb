@@ -6,6 +6,7 @@
   import { exceptionRows, fieldLabel, profileValue, summarizeProfile, topBy, trendChart, type Drill, type ProfileEndpoint } from '../lib/profile';
   import type { ProfilesConfig } from '../lib/types';
   import { formatBytes, formatCount } from '../lib/results';
+  import { sourceLabel } from '../lib/sourceLabel';
   import { formatTime } from '../lib/time';
   import Chart from './Chart.svelte';
 
@@ -71,7 +72,7 @@
 <section class="profile" data-testid="profile">
   <div class="head">
     <h2>{label} <span class="mono">{value}</span></h2>
-    <span class="muted">profile, from {profiles.source}</span>
+    <span class="muted">profile, from {sourceLabel(session.cfg.sources, profiles.source)}</span>
     {#if busy}<span class="muted"><span class="spin">◌</span> Running…</span>{/if}
     {#if run.phase === 'done'}
       <span class="muted" title="Billed by Logs Insights: the profile's queries (totals, trend{hasExceptions ? ', exceptions' : ''})"
@@ -93,7 +94,7 @@
   {/if}
 
   {#if run.phase === 'done' && summary.total.requests === 0}
-    <div class="empty muted">No Requests of {label} {value} in {profiles.source} for this range and these Apps.</div>
+    <div class="empty muted">No Requests of {label} {value} in {sourceLabel(session.cfg.sources, profiles.source)} for this range and these Apps.</div>
   {:else if run.phase === 'done'}
     <div class="tiles">
       <button class="tile" title="Open all of {label} {value}'s entries in a new tab" onclick={() => drill({})} data-testid="profile-requests">
