@@ -109,6 +109,7 @@
 
 <section class="results">
   <div class="status" data-testid="status">
+    {#if run.held}<span class="muted">Not run yet</span>{/if}
     {#if run.phase === 'starting'}<span class="muted">Starting query…</span>{/if}
     {#if run.phase === 'running'}<span class="spin">◌</span><span>{run.status ?? 'Running'}… {formatCount(rows.length)} rows so far</span>{/if}
     {#if run.phase === 'done'}
@@ -148,6 +149,10 @@
       {#if run.errorCode === 'credentials'}<strong>AWS sign-in: </strong>{/if}{run.error}
       {#if run.errorCode === 'credentials' && session.boot?.canSignIn}<SignIn />{/if}
     </div>
+  {/if}
+
+  {#if run.held}
+    <div class="empty muted" data-testid="not-run">This query has not run yet: check it, its Environment and time range, then press <strong>Run</strong>.</div>
   {/if}
 
   {#if series && series.series.length}

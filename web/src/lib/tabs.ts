@@ -2,7 +2,7 @@
 // keeps its own Trail (steps and Context), so opening another query never
 // discards the investigation in progress. Pure and immutable, like trail.ts.
 
-import { current, decodeTrail, encodeTrail, newId, type Trail } from './trail';
+import { current, decodeTrail, encodeTrail, newId, type Step, type Trail } from './trail';
 
 export interface Tab {
   id: string;
@@ -61,6 +61,17 @@ export function closeTab(t: Tabs, id: string): Tabs | null {
 export function tabFor(t: Tabs, trail: Trail): string | undefined {
   const stepId = current(trail).id;
   return t.list.find((tab) => tab.trail.steps.some((s) => s.id === stepId))?.id;
+}
+
+/** The tab opened on a Saved Query, the active one first, if any. */
+export function tabForSaved(t: Tabs, queryId: string): string | undefined {
+  return [activeTab(t), ...t.list].find((tab) => tab.trail.steps[0]?.queryId === queryId)?.id;
+}
+
+/** Renames the steps opened from a Saved Query after it was renamed; steps with a label of their own keep it. */
+export function relabelSaved(t: Tabs, queryId: string, from: string, to: string): Tabs {
+  const relabel = (s: Step): Step => (s.queryId === queryId && s.label === from ? { ...s, label: to } : s);
+  return { ...t, list: t.list.map((tab) => ({ ...tab, trail: { ...tab.trail, steps: tab.trail.steps.map(relabel) } })) };
 }
 
 /** A tab is named after the step its Trail started from, such as the Saved Query. */

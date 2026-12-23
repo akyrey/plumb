@@ -1,7 +1,7 @@
 <script lang="ts">
   import { del, get, post } from '../lib/api';
   import { session } from '../lib/session.svelte';
-  import { decodeTrail, encodeTrail } from '../lib/trail';
+  import { encodeTrail } from '../lib/trail';
   import type { HistoryEntry, SavedTrail } from '../lib/types';
   import { layout } from '../lib/layout.svelte';
   import CollapseButton from './CollapseButton.svelte';
@@ -33,15 +33,6 @@
     } catch (err) {
       loadError = err instanceof Error ? err.message : String(err);
     }
-  }
-
-  function open(encoded: string) {
-    const t = decodeTrail(encoded);
-    if (!t) {
-      session.notify('This Trail could not be read (saved by an older version?)', 'error');
-      return;
-    }
-    session.openTrail(t);
   }
 
   async function saveTrail() {
@@ -120,7 +111,7 @@
     <ul>
       {#each history as h (h.id)}
         <li>
-          <button class="ghost item" onclick={() => open(h.trail)} title={h.query}>
+          <button class="ghost item" onclick={() => session.openStoredTrail(h.trail)} title={h.query}>
             <span class="name">{h.title}</span>
             <span class="tags muted">{h.environment} · {when(h.createdAt)}</span>
           </button>
@@ -134,7 +125,7 @@
     <ul>
       {#each trails as t (t.id)}
         <li>
-          <button class="ghost item" onclick={() => open(t.trail)}>
+          <button class="ghost item" onclick={() => session.openStoredTrail(t.trail)}>
             <span class="name">{t.name}</span>
             <span class="tags muted">{when(t.createdAt)}</span>
           </button>

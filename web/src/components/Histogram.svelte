@@ -52,7 +52,7 @@
   {:else if data.xs.length}
     <Chart xs={data.xs} series={[{ label: 'entries', values: data.ys }]} bars {height} onselect={(s, e) => session.zoomTo(s, e)} />
   {:else}
-    <div class="empty muted" style:height="{height}px">{h.phase === 'running' || session.run.phase === 'running' ? '…' : 'No data'}</div>
+    <div class="empty muted" style:height="{height}px">{h.phase === 'running' || session.run.phase === 'running' ? '…' : session.run.held ? 'Not run yet' : 'No data'}</div>
   {/if}
 </section>
 

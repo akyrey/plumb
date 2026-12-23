@@ -51,7 +51,7 @@ export interface RunState {
   startedAt?: number;
   finishedAt?: number;
   range?: { start: number; end: number };
-  /** Not run on its own because it may be costly: the user runs it (board on production, see board.ts). */
+  /** Not run on its own: the user runs it (a query just opened; a board on production, see board.ts). */
   held?: boolean;
 }
 
@@ -179,7 +179,7 @@ class Session {
   /** Reloads everything after signing in or out of AWS: identity, log groups, then the current step. */
   async reconnect() {
     await this.loadBootstrap(true);
-    if (this.trail) this.refresh();
+    if (this.trail) this.#execute(!this.step?.held);
     else this.#fromLocation();
   }
 
@@ -194,7 +194,12 @@ class Session {
   /** What a new tab opens on: the Endpoint health board when the team has one, else an empty query. */
   #startStep(): T.Step {
     const board = this.boot?.config.board;
-    return board ? Board.boardStep(board) : T.adHocStep();
+    return board ? Board.boardStep(board) : this.#blankStep();
+  }
+
+  /** An empty ad-hoc query, waiting to be written and run. */
+  #blankStep(): T.Step {
+    return { ...T.adHocStep(), held: true };
   }
 
   /**
@@ -223,6 +228,15 @@ class Session {
     this.tabs = t;
     this.selected = null;
     storeTabs(t);
+  }
+
+  /** Changes the active tab's Trail and its URL without running anything. */
+  #replaceQuietly(t: T.Trail) {
+    if (!this.tabs) return;
+    const selected = this.selected;
+    this.#setTabs(Tabs.withActiveTrail(this.tabs, t));
+    this.selected = selected;
+    history.replaceState(null, '', T.hashFor(t));
   }
 
   /** Shows the active tab's Trail in the URL (push = new history entry) and runs it. */
@@ -270,10 +284,41 @@ class Session {
     this.setTrail(fn(this.trail), opts);
   }
 
-  /** Opens a Saved Query in a new tab, keeping Environment, Apps and range. */
-  startFromSaved(q: SavedQuery, paramValues: Record<string, string> = {}) {
-    if (!this.trail) return;
-    this.openTrail(T.newTrail(this.trail.ctx, T.stepFromSaved(q, paramValues)));
+  /** Opens a Trail from History or the saved ones in a new tab, without running it. */
+  openStoredTrail(encoded: string) {
+    const t = T.decodeTrail(encoded);
+    if (!t) {
+      this.notify('This Trail could not be read (saved by an older version?)', 'error');
+      return;
+    }
+    this.openTrail(T.hold(t));
+  }
+
+  /**
+   * Shows the tab opened on a Saved Query, else opens one, keeping
+   * Environment, Apps and range. The query waits for Run.
+   */
+  startFromSaved(q: SavedQuery) {
+    if (!this.trail || !this.tabs) return;
+    const open = Tabs.tabForSaved(this.tabs, q.id);
+    if (open) this.switchTab(open);
+    else this.openTrail(T.hold(T.newTrail(this.trail.ctx, T.stepFromSaved(q))));
+  }
+
+  /** Keeps what was typed in a query that has not run yet, so leaving it loses nothing. */
+  keepDraft(patch: Pick<T.Step, 'text' | 'params' | 'paramValues'>) {
+    if (this.trail && this.step?.held && this.run.held) this.#replaceQuietly(T.replaceCurrent(this.trail, patch));
+  }
+
+  /** Writes changes to a Saved Query, then follows them in the open tabs; nothing runs. */
+  async editSaved(old: SavedQuery, query: Omit<SavedQuery, 'id'>): Promise<string> {
+    const res = await put<{ path: string }>(`/api/saved-queries/${encodeURIComponent(old.id)}`, { query });
+    await this.loadBootstrap(false);
+    if (this.tabs) {
+      this.tabs = Tabs.relabelSaved(this.tabs, old.id, old.name, query.name);
+      this.#replaceQuietly(this.trail!);
+    }
+    return res.path;
   }
 
   /** Opens a new tab on the board (or an empty query), keeping Environment, Apps and range. */
@@ -284,7 +329,7 @@ class Session {
 
   /** Replaces the current step with an empty ad-hoc query (from the board). */
   blankQuery() {
-    this.update((t) => T.replaceCurrent(t, T.adHocStep()), { push: false });
+    this.update((t) => T.replaceCurrent(t, this.#blankStep()), { push: false });
   }
 
   /** Closes a step of the Trail (the current one by default); closing its last step closes the tab. */
@@ -372,7 +417,7 @@ class Session {
   /** Opens an empty ad-hoc query in a new tab, keeping Environment, Apps and range. */
   openBlank() {
     if (!this.trail) return;
-    this.openTrail(T.newTrail(this.trail.ctx, T.adHocStep()));
+    this.openTrail(T.newTrail(this.trail.ctx, this.#blankStep()));
   }
 
   /** Opens the Endpoint health board in a new tab, when the team has one. */
@@ -408,11 +453,7 @@ class Session {
 
   /** Changes how the current step is shown, without running it again. */
   setView(patch: T.ViewSettings) {
-    if (!this.trail || !this.tabs) return;
-    const selected = this.selected;
-    this.#setTabs(Tabs.withActiveTrail(this.tabs, T.setStepView(this.trail, patch)));
-    this.selected = selected;
-    history.replaceState(null, '', T.hashFor(this.trail));
+    if (this.trail) this.#replaceQuietly(T.setStepView(this.trail, patch));
   }
 
   widenStep() {
@@ -576,6 +617,7 @@ class Session {
     const token = ++this.#runToken;
     this.#stopLive();
     this.#dismissConfirm();
+    if (force && this.step?.held) this.#replaceQuietly(T.release(this.trail));
     const key = this.#cacheKey();
     const cached = this.#cache.get(key);
     if (cached && !force) {
@@ -590,7 +632,8 @@ class Session {
     const step = T.current(this.trail);
     const scope = this.#scope(false);
     const heldMode = step.mode === 'board' || step.mode === 'profile';
-    if (!force && heldMode && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs)) {
+    const waits = heldMode && Board.needsManualRun(this.danger, scope.end - scope.start, this.cfg.guardrails.defaultRangeMs);
+    if (!force && (step.held || waits)) {
       this.run = { ...emptyRun(), held: true };
       this.histogram = emptyRun();
       this.extra = emptyRun();
@@ -738,11 +781,10 @@ class Session {
 
   /** Turns Compare on with a Baseline, or off; runs only the Baseline, never the step again. */
   setCompare(compare: C.Compare | undefined) {
-    if (!this.trail || !this.tabs) return;
-    const selected = this.selected;
-    this.#setTabs(Tabs.withActiveTrail(this.tabs, T.setCompare(this.trail, compare)));
-    this.selected = selected;
-    history.replaceState(null, '', T.hashFor(this.trail));
+    if (!this.trail) return;
+    const t = T.setCompare(this.trail, compare);
+    // A held step showing cached results counts as run: only the Baseline is missing.
+    this.#replaceQuietly(this.run.phase === 'done' ? T.release(t) : t);
     void this.#executeBaseline(false);
   }
 
@@ -794,6 +836,10 @@ class Session {
     const cached = this.#cache.get(key);
     if (cached && !force) {
       this.baseline = cached.run;
+      return;
+    }
+    if (step.held) {
+      this.baseline = emptyRun();
       return;
     }
     this.baseline = { phase: 'starting', rows: [], startedAt: Date.now() };
