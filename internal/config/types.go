@@ -103,16 +103,21 @@ type LogSource struct {
 	DefaultColumns []string `yaml:"defaultColumns" json:"defaultColumns,omitempty"`
 }
 
-// Match recognises a Log Source. All listed conditions must hold.
+// Match recognises a Log Source. All listed conditions must hold. A path is
+// a field of a JSON entry, or, in Log Sources, @message for the whole line,
+// JSON or not.
 type Match struct {
-	Equals  map[string]string `yaml:"equals" json:"equals,omitempty"`
-	Prefix  map[string]string `yaml:"prefix" json:"prefix,omitempty"`
+	Equals map[string]string `yaml:"equals" json:"equals,omitempty"`
+	Prefix map[string]string `yaml:"prefix" json:"prefix,omitempty"`
+	// Regex values match anywhere in the field unless anchored. Only Log
+	// Sources support it, not the timeline.jobs matches.
+	Regex   map[string]string `yaml:"regex" json:"regex,omitempty"`
 	Present []string          `yaml:"present" json:"present,omitempty"`
 }
 
 // IsEmpty reports whether the match has no conditions.
 func (m Match) IsEmpty() bool {
-	return len(m.Equals) == 0 && len(m.Prefix) == 0 && len(m.Present) == 0
+	return len(m.Equals) == 0 && len(m.Prefix) == 0 && len(m.Regex) == 0 && len(m.Present) == 0
 }
 
 // CanonicalField maps one team-wide name to its path in each Log Source

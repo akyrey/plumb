@@ -79,14 +79,14 @@
         <span class="muted small">Matches entries where</span>
         {#each d.conditions as c, k (k)}
           <div class="cond">
-            <input class="mono" value={c.path} placeholder="field, e.g. logger" oninput={(e) => updateCondition(i, k, { path: e.currentTarget.value })} aria-label="Field of condition {k + 1} of {d.name}" data-testid="cfg-cond-path" />
+            <input class="mono" value={c.path} placeholder="field, e.g. logger or @message" oninput={(e) => updateCondition(i, k, { path: e.currentTarget.value })} aria-label="Field of condition {k + 1} of {d.name}" data-testid="cfg-cond-path" />
             <select value={c.kind} onchange={(e) => updateCondition(i, k, { kind: e.currentTarget.value as ConditionKind })} aria-label="Test of condition {k + 1} of {d.name}" data-testid="cfg-cond-kind">
               {#each KINDS as kind (kind)}<option value={kind}>{CONDITION_LABELS[kind]}</option>{/each}
             </select>
             {#if c.kind === 'present'}
               <span></span>
             {:else}
-              <input class="mono" value={c.value} placeholder="value" oninput={(e) => updateCondition(i, k, { value: e.currentTarget.value })} aria-label="Value of condition {k + 1} of {d.name}" data-testid="cfg-cond-value" />
+              <input class="mono" value={c.value} placeholder={c.kind === 'regex' ? 'e.g. (RUNNING|DONE)$' : 'value'} oninput={(e) => updateCondition(i, k, { value: e.currentTarget.value })} aria-label="Value of condition {k + 1} of {d.name}" data-testid="cfg-cond-value" />
             {/if}
             <button type="button" class="ghost x" title="Remove this condition" aria-label="Remove condition {k + 1} of {d.name}" onclick={() => removeCondition(i, k)}>✕</button>
           </div>

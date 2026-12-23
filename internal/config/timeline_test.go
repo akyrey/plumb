@@ -75,6 +75,7 @@ func TestValidateTimeline(t *testing.T) {
 		{"jobs without start", jobs("    id: u\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.start: needs at least one of equals, prefix, present"},
 		{"jobs without end", jobs("    id: u\n    start: { equals: { m: a } }\n"), nil, "timeline.jobs.end: needs at least one of equals, prefix, present"},
 		{"empty failed match", jobs("    id: u\n    start: { equals: { m: a } }\n    end: { equals: { m: b } }\n    failed: {}\n"), nil, "timeline.jobs.failed: needs at least one of equals, prefix, present"},
+		{"jobs with a regex", jobs("    id: u\n    start: { regex: { m: a } }\n    end: { equals: { m: b } }\n"), nil, "timeline.jobs.start: regex only works in logSources"},
 		{"bad query view", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nview: chart\n"}, `queries/q: view "chart" must be table, timeline or jobs`},
 	}
 	for _, tt := range tests {

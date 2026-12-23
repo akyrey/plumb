@@ -349,6 +349,40 @@ func TestApplySettingsEditsLogSources(t *testing.T) {
 	}
 }
 
+func TestApplySettingsEditsRegexMatch(t *testing.T) {
+	const first, second = `App\\Jobs\\\S+ it's`, `(RUNNING|DONE)\s*$`
+	edit := func(main, re string) (string, Match) {
+		t.Helper()
+		s := editableSettings()
+		s.LogSources = []LogSource{
+			{Name: "access", Match: Match{Prefix: map[string]string{"logger": "http.log.access"}}},
+			{Name: "worker", Match: Match{Regex: map[string]string{"@message": re}}, DefaultColumns: []string{"@message"}},
+		}
+		out, err := ApplySettings([]byte(main), s)
+		if err != nil {
+			t.Fatalf("ApplySettings: %v", err)
+		}
+		cfg, err := parseMain("plumb.yaml", out)
+		if err != nil {
+			t.Fatalf("result does not parse: %v\n%s", err, out)
+		}
+		worker, _ := cfg.Source("worker")
+		return string(out), worker.Match
+	}
+
+	added, got := edit(sourcesMain, first)
+	if got.Regex["@message"] != first {
+		t.Errorf("added regex = %q\n%s", got.Regex, added)
+	}
+	changed, got := edit(added, second)
+	if got.Regex["@message"] != second {
+		t.Errorf("changed regex = %q\n%s", got.Regex, changed)
+	}
+	if !strings.Contains(changed, `'(RUNNING|DONE)\s*$'`) {
+		t.Errorf("regex should be single-quoted, with no doubled backslashes:\n%s", changed)
+	}
+}
+
 func TestApplySettingsRemovesLogSources(t *testing.T) {
 	s := editableSettings()
 	s.LogSources = []LogSource{{Name: "access", Match: Match{Prefix: map[string]string{"logger": "http.log.access"}}}}

@@ -185,8 +185,65 @@ func TestClassify(t *testing.T) {
 		"plain text line":   SourceOther,
 	}
 	for msg, want := range tests {
-		if got := cl.Classify(ParseMessage(msg)); got != want {
+		if got := cl.Classify(msg); got != want {
 			t.Errorf("Classify(%.30s…) = %s, want %s", msg, got, want)
+		}
+	}
+}
+
+// workerCfg has a JSON source and one matching a Laravel worker's text lines.
+func workerCfg() *config.Config {
+	return &config.Config{LogSources: []config.LogSource{
+		{Name: "app", Match: config.Match{Prefix: map[string]string{"logger": "app."}}},
+		{Name: "worker", Match: config.Match{Regex: map[string]string{"@message": `App\\Jobs\\\S+ \.{3,} .*(RUNNING|DONE|FAIL)\s*$`}}},
+		{Name: "v1", Match: config.Match{Regex: map[string]string{"route": `^/v1/`}}},
+		{Name: "banner", Match: config.Match{Prefix: map[string]string{"@message": "== "}}},
+	}}
+}
+
+func TestSourceExpressionRegex(t *testing.T) {
+	c := NewCompiler(workerCfg())
+	tests := map[string]string{
+		"worker": `(@message like /App\\Jobs\\\S+ \.{3,} .*(RUNNING|DONE|FAIL)\s*$/)`,
+		"v1":     `(route like /^\/v1\//)`,
+	}
+	for source, want := range tests {
+		if got, err := c.SourceExpression([]string{source}); err != nil || got != want {
+			t.Errorf("%s: got %s (%v), want %s", source, got, err, want)
+		}
+	}
+}
+
+func TestRegexLiteralEscapesOnlyBareSlashes(t *testing.T) {
+	tests := map[string]string{
+		`a/b`:   `/a\/b/`,
+		`a\/b`:  `/a\/b/`,
+		`a\\/b`: `/a\\\/b/`,
+		`[/]é`:  `/[\/]é/`,
+	}
+	for in, want := range tests {
+		if got := regexLiteral(in); got != want {
+			t.Errorf("regexLiteral(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestClassifyTextLines(t *testing.T) {
+	cl := NewClassifier(workerCfg())
+	tests := map[string]string{
+		`  2026-12-23 16:12:33 App\Jobs\UserVisitJob .......................... RUNNING`:  "worker",
+		`  2026-12-23 16:12:33 App\Jobs\UserVisitJob ..................... 14.72ms DONE`:  "worker",
+		`  2026-12-23 16:12:33 App\Jobs\Billing\SendInvoice ................. 1m 5s FAIL`: "worker",
+		`  2026-12-23 16:12:33 App\Jobs\UserVisitJob was mentioned`:                       SourceOther,
+		`{"logger":"app.http"}`: "app",
+		`{"route":"/v1/users"}`: "v1",
+		`{"route":"/v2/users"}`: SourceOther,
+		`== starting ==`:        "banner",
+		``:                      SourceOther,
+	}
+	for msg, want := range tests {
+		if got := cl.Classify(msg); got != want {
+			t.Errorf("Classify(%q) = %s, want %s", msg, got, want)
 		}
 	}
 }

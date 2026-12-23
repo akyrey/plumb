@@ -3,8 +3,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -139,7 +141,24 @@ func validateSources(cfg *Config, p *problems) {
 		}
 		seen[s.Name] = true
 		if s.Match.IsEmpty() {
-			p.add("%s (%s): match needs at least one of equals, prefix, present", where, s.Name)
+			p.add("%s (%s): match needs at least one of equals, prefix, regex, present", where, s.Name)
+		}
+		validateRegexes(fmt.Sprintf("%s (%s)", where, s.Name), s.Match.Regex, p)
+	}
+}
+
+func validateRegexes(where string, regexes map[string]string, p *problems) {
+	for _, path := range slices.Sorted(maps.Keys(regexes)) {
+		at, re := fmt.Sprintf("%s: match.regex.%q", where, path), regexes[path]
+		if re == "" {
+			p.add("%s: needs a value", at)
+			continue
+		}
+		if strings.ContainsAny(re, "\r\n") {
+			p.add("%s: must be on one line", at)
+		}
+		if _, err := regexp.Compile(re); err != nil {
+			p.add("%s: not a valid regular expression: %v", at, err)
 		}
 	}
 }

@@ -46,7 +46,7 @@ type DurationPath struct {
 
 // TimelineJobs recognises the lines a queued Job writes. ID and Name are
 // paths in the entry; Start, End and Failed recognise its lifecycle lines
-// with the Log Source match syntax.
+// with the Log Source match syntax, except regex.
 type TimelineJobs struct {
 	ID     string `yaml:"id" json:"id"`
 	Name   string `yaml:"name" json:"name,omitempty"`
@@ -100,6 +100,10 @@ func validateTimeline(cfg *Config, p *problems) {
 func requireMatch(where string, m Match, p *problems) {
 	if m.IsEmpty() {
 		p.add("%s: needs at least one of equals, prefix, present", where)
+	}
+	// The browser evaluates these too, and its regex syntax differs from Go's.
+	if len(m.Regex) > 0 {
+		p.add("%s: regex only works in logSources", where)
 	}
 }
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,9 @@ func TestValidationProblems(t *testing.T) {
 		{"sso bad account", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "12345", "ReadOnly"), nil, "sso.accountId"},
 		{"sso bad role", minimalMain + ssoBlock("https://x.awsapps.com/start", "eu-west-1", "123456789012", "Read Only"), nil, "sso.roleName"},
 		{"environment name with a slash", minimalMain + "environments:\n  \"eu/prod\": {}\n", nil, `environments."eu/prod": name`},
+		{"source with an invalid regex", regexSource("a(b"), nil, `match.regex."@message": not a valid regular expression`},
+		{"source with an empty regex", regexSource(""), nil, `match.regex."@message": needs a value`},
+		{"source with a multi-line regex", regexSource("a\nb"), nil, `match.regex."@message": must be on one line`},
 		{"query sources unknown", minimalMain, map[string]string{"q.yaml": "name: Q\nquery: x\nsources: [nope]\n"}, `unknown Log Source "nope"`},
 	}
 	for _, tt := range tests {
@@ -96,6 +100,21 @@ func TestValidationProblems(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tt.want, err)
 			}
 		})
+	}
+}
+
+// regexSource is minimalMain plus a Log Source matching @message against re.
+func regexSource(re string) string {
+	return strings.Replace(minimalMain, "logSources:\n", fmt.Sprintf("logSources:\n  - name: worker\n    match: { regex: { \"@message\": %q } }\n", re), 1)
+}
+
+func TestLoadSourceRegex(t *testing.T) {
+	cfg, err := Load(writeConfig(t, regexSource(`App\\Jobs\\\S+`), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := cfg.Source("worker"); s.Match.Regex["@message"] != `App\\Jobs\\\S+` {
+		t.Errorf("worker = %+v", s)
 	}
 }
 

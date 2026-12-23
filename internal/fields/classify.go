@@ -3,6 +3,7 @@ package fields
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -71,45 +72,73 @@ func Stringify(v any) string {
 	}
 }
 
-// Classifier assigns a Log Source to parsed entries.
+// messageField is the path of the whole raw line, as in Insights.
+const messageField = "@message"
+
+// Classifier assigns a Log Source to raw entries.
 type Classifier struct {
-	sources []config.LogSource
+	sources []sourceMatcher
 }
 
-// NewClassifier returns a Classifier evaluating sources in order.
+type sourceMatcher struct {
+	name    string
+	match   config.Match
+	regexes map[string]*regexp.Regexp
+}
+
+// NewClassifier returns a Classifier evaluating sources in order. cfg must
+// be validated: an invalid match regex panics.
 func NewClassifier(cfg *config.Config) *Classifier {
-	return &Classifier{sources: cfg.LogSources}
+	sources := make([]sourceMatcher, len(cfg.LogSources))
+	for i, s := range cfg.LogSources {
+		regexes := make(map[string]*regexp.Regexp, len(s.Match.Regex))
+		for path, re := range s.Match.Regex {
+			regexes[path] = regexp.MustCompile(re)
+		}
+		sources[i] = sourceMatcher{name: s.Name, match: s.Match, regexes: regexes}
+	}
+	return &Classifier{sources: sources}
 }
 
-// Classify returns the name of the first Log Source matching entry, or
-// SourceOther.
-func (c *Classifier) Classify(entry map[string]any) string {
-	if entry == nil {
-		return SourceOther
+// Classify returns the name of the first Log Source matching the raw
+// message (JSON or plain text), or SourceOther.
+func (c *Classifier) Classify(message string) string {
+	entry := ParseMessage(message)
+	get := func(path string) (any, bool) {
+		if path == messageField {
+			return message, true
+		}
+		return Lookup(entry, path)
 	}
 	for _, s := range c.sources {
-		if matches(s.Match, entry) {
-			return s.Name
+		if s.matches(get) {
+			return s.name
 		}
 	}
 	return SourceOther
 }
 
-func matches(m config.Match, entry map[string]any) bool {
-	for path, want := range m.Equals {
-		v, ok := Lookup(entry, path)
+func (s sourceMatcher) matches(get func(path string) (any, bool)) bool {
+	for path, want := range s.match.Equals {
+		v, ok := get(path)
 		if !ok || Stringify(v) != want {
 			return false
 		}
 	}
-	for path, prefix := range m.Prefix {
-		v, ok := Lookup(entry, path)
+	for path, prefix := range s.match.Prefix {
+		v, ok := get(path)
 		if !ok || !strings.HasPrefix(Stringify(v), prefix) {
 			return false
 		}
 	}
-	for _, path := range m.Present {
-		v, ok := Lookup(entry, path)
+	for path, re := range s.regexes {
+		v, ok := get(path)
+		if !ok || !re.MatchString(Stringify(v)) {
+			return false
+		}
+	}
+	for _, path := range s.match.Present {
+		v, ok := get(path)
 		if !ok || v == nil {
 			return false
 		}

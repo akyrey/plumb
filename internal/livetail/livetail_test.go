@@ -100,6 +100,17 @@ func TestTranslate(t *testing.T) {
 	}
 }
 
+func TestTranslateDropsRegexSource(t *testing.T) {
+	tr := NewTranslator(&config.Config{LogSources: []config.LogSource{
+		{Name: "access", Match: config.Match{Equals: map[string]string{"type": "access"}}},
+		{Name: "mixed", Match: config.Match{Equals: map[string]string{"type": "x"}, Regex: map[string]string{"msg": "a+"}}},
+	}})
+	got := tr.Translate([]string{"mixed"}, nil, false)
+	if got.Pattern != "" || len(got.Dropped) != 1 || got.Dropped[0] != "Log Source restriction (mixed)" {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestTranslateTooLong(t *testing.T) {
 	ids := make([]string, 200)
 	for i := range ids {

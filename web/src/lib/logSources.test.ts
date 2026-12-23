@@ -32,6 +32,12 @@ describe('drafts', () => {
     expect(d.saved).toBe(true);
   });
 
+  it('round-trips a regex condition', () => {
+    const worker = { name: 'worker', match: { regex: { '@message': 'App\\\\Jobs\\\\\\S+ (RUNNING|DONE)' } }, defaultColumns: ['@message'] };
+    expect(draftOf(worker, true).conditions).toEqual([{ kind: 'regex', path: '@message', value: worker.match.regex['@message'] }]);
+    expect(logSourceOf(draftOf(worker, true))).toEqual(worker);
+  });
+
   it('drops empty label and columns, and trims', () => {
     const out = logSourceOf(draft({ label: '  ', columns: ' a , ,b ' }));
     expect(out).toEqual({ name: 'jobs', match: { present: ['job_id'] }, defaultColumns: ['a', 'b'] });
@@ -83,6 +89,11 @@ describe('problems', () => {
       ],
     });
     expect(draftsProblems([twice])).toEqual(['jobs: type is tested twice with "equals".']);
+  });
+
+  it('needs a value for a regex', () => {
+    const regex = draft({ conditions: [{ kind: 'regex', path: '@message', value: '' }] });
+    expect(draftsProblems([regex])).toEqual(['jobs: "matches regex" needs a value (@message).']);
   });
 
   it('accepts an empty equals value', () => {

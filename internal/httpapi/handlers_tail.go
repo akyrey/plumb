@@ -102,7 +102,7 @@ func (s *Server) handleTail(w http.ResponseWriter, r *http.Request) {
 	}()
 	err = s.deps.Tail.Tail(r.Context(), arns, tr.Pattern, func(b livetail.Batch) {
 		for i := range b.Events {
-			b.Events[i].Source = st.classifier.Classify(fields.ParseMessage(b.Events[i].Message))
+			b.Events[i].Source = st.classifier.Classify(b.Events[i].Message)
 		}
 		sse.send("batch", b)
 	})

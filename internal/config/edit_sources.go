@@ -21,6 +21,7 @@ func cloneLogSources(sources []LogSource) []LogSource {
 			Match: Match{
 				Equals:  maps.Clone(s.Match.Equals),
 				Prefix:  maps.Clone(s.Match.Prefix),
+				Regex:   maps.Clone(s.Match.Regex),
 				Present: slices.Clone(s.Match.Present),
 			},
 			DefaultColumns: slices.Clone(s.DefaultColumns),
@@ -108,17 +109,20 @@ func logSourceNode(old *yaml.Node, s LogSource) *yaml.Node {
 }
 
 func sameMatch(a, b Match) bool {
-	return maps.Equal(a.Equals, b.Equals) && maps.Equal(a.Prefix, b.Prefix) && slices.Equal(a.Present, b.Present)
+	return maps.Equal(a.Equals, b.Equals) && maps.Equal(a.Prefix, b.Prefix) &&
+		maps.Equal(a.Regex, b.Regex) && slices.Equal(a.Present, b.Present)
 }
 
 // matchNode writes m the way plumb.yaml spells it:
-// equals: { log_type: "access" }, present: [level, message].
+// equals: { log_type: "access" }, present: [level, message]. A regex is
+// single-quoted, so its backslashes stay as typed.
 func matchNode(m Match) *yaml.Node {
 	out := &yaml.Node{Kind: yaml.MappingNode}
 	for _, c := range []struct {
 		key    string
 		values map[string]string
-	}{{"equals", m.Equals}, {"prefix", m.Prefix}} {
+		node   func(string) *yaml.Node
+	}{{"equals", m.Equals, quoted}, {"prefix", m.Prefix, quoted}, {"regex", m.Regex, singleQuoted}} {
 		if len(c.values) == 0 {
 			continue
 		}
@@ -129,7 +133,7 @@ func matchNode(m Match) *yaml.Node {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			v.Content = append(v.Content, plain(k), quoted(c.values[k]))
+			v.Content = append(v.Content, plain(k), c.node(c.values[k]))
 		}
 		out.Content = append(out.Content, plain(c.key), v)
 	}

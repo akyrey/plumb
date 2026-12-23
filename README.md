@@ -95,6 +95,24 @@ make build         # → bin/plumb (UI embedded)
 
    A log group belongs to the first pattern that matches it, so put the more specific ones first. `app` renames the Apps a pattern finds: when two patterns give the same App name in an Environment, plumb keeps the first log group and lists the others in a banner. The older single `logGroupPattern: "…"` still works; the settings form switches it to the list once you add a second pattern.
 
+   **Log Sources.** Each entry gets the first of the `logSources` whose `match` holds. A match lists one or more conditions on fields, and all of them must hold:
+
+   ```yaml
+   logSources:
+     - name: application
+       match:
+         equals: { log_type: "app" }        # exactly this value
+         prefix: { logger: "app." }         # starts with
+         regex: { route: '^/v[12]/' }       # matches the regular expression, anywhere unless anchored
+         present: [level]                   # has the field
+     - name: worker                         # plain-text lines, here a Laravel queue worker's
+       match:
+         regex: { "@message": 'App\\Jobs\\\S+ \.{3,} .*(RUNNING|DONE|FAIL)\s*$' }
+       defaultColumns: ["@message"]
+   ```
+
+   A field is a JSON path, or `@message` for the whole line, which also works for lines that aren't JSON. Give such a Log Source `defaultColumns: ["@message"]`, or its rows look empty next to other sources' columns. Write a regex in single quotes, so YAML leaves its backslashes alone; it must be valid both in Go and in Logs Insights (no lookaheads or backreferences). Live Tail can't filter by `regex`, `present` or anything on `@message`: it says so and shows every source.
+
 ## Using it
 
 | You want to… | Do this |
@@ -173,7 +191,7 @@ timeline:
   jobs:
     id: job.id                   # same across retries
     name: job.name
-    start: { equals: { message: job.started } }   # Log Source match syntax
+    start: { equals: { message: job.started } }   # Log Source match syntax, except regex
     end: { equals: { message: job.completed } }
     failed: { equals: { message: job.failed } }
     stuckAfter: 15m              # Jobs explorer: an attempt with no finish after this is stuck (default 15m)

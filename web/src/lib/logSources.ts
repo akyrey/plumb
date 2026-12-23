@@ -4,6 +4,7 @@
 export interface LogSourceMatch {
   equals?: Record<string, string>;
   prefix?: Record<string, string>;
+  regex?: Record<string, string>;
   present?: string[];
 }
 
@@ -14,7 +15,9 @@ export interface LogSource {
   defaultColumns?: string[];
 }
 
-export type ConditionKind = 'equals' | 'prefix' | 'present';
+/** Tests comparing a field with a value. */
+type ValueKind = 'equals' | 'prefix' | 'regex';
+export type ConditionKind = ValueKind | 'present';
 
 export interface Condition {
   kind: ConditionKind;
@@ -36,6 +39,7 @@ export interface SourceDraft {
 export const CONDITION_LABELS: Record<ConditionKind, string> = {
   equals: 'equals',
   prefix: 'starts with',
+  regex: 'matches regex',
   present: 'is present',
 };
 
@@ -43,7 +47,7 @@ export const CONDITION_LABELS: Record<ConditionKind, string> = {
 const SOURCE_NAME = /^[a-z][a-z0-9_-]*$/;
 
 export function draftOf(s: LogSource, saved: boolean): SourceDraft {
-  const pairs = (kind: 'equals' | 'prefix'): Condition[] =>
+  const pairs = (kind: ValueKind): Condition[] =>
     Object.entries(s.match[kind] ?? {}).map(([path, value]) => ({ kind, path, value }));
   return {
     name: s.name,
@@ -51,6 +55,7 @@ export function draftOf(s: LogSource, saved: boolean): SourceDraft {
     conditions: [
       ...pairs('equals'),
       ...pairs('prefix'),
+      ...pairs('regex'),
       ...(s.match.present ?? []).map((path): Condition => ({ kind: 'present', path, value: '' })),
     ],
     columns: (s.defaultColumns ?? []).join(', '),
@@ -59,7 +64,7 @@ export function draftOf(s: LogSource, saved: boolean): SourceDraft {
 }
 
 export function logSourceOf(d: SourceDraft): LogSource {
-  const pairs = (kind: 'equals' | 'prefix') => {
+  const pairs = (kind: ValueKind) => {
     const entries = d.conditions.filter((c) => c.kind === kind).map((c) => [c.path.trim(), c.value] as const);
     return entries.length ? Object.fromEntries(entries) : undefined;
   };
@@ -67,6 +72,7 @@ export function logSourceOf(d: SourceDraft): LogSource {
   const match: LogSourceMatch = {
     ...(pairs('equals') && { equals: pairs('equals') }),
     ...(pairs('prefix') && { prefix: pairs('prefix') }),
+    ...(pairs('regex') && { regex: pairs('regex') }),
     ...(present.length && { present }),
   };
   const columns = d.columns.split(',').map((c) => c.trim()).filter(Boolean);
@@ -111,7 +117,7 @@ function draftProblems(d: SourceDraft): string[] {
     const key = `${c.kind}:${c.path.trim()}`;
     if (seen.has(key)) out.push(`${d.name}: ${c.path.trim()} is tested twice with "${CONDITION_LABELS[c.kind]}".`);
     seen.add(key);
-    if (c.kind === 'prefix' && !c.value) out.push(`${d.name}: "${CONDITION_LABELS.prefix}" needs a value (${c.path.trim()}).`);
+    if ((c.kind === 'prefix' || c.kind === 'regex') && !c.value) out.push(`${d.name}: "${CONDITION_LABELS[c.kind]}" needs a value (${c.path.trim()}).`);
   }
   return out;
 }

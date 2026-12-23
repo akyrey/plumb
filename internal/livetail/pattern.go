@@ -113,7 +113,7 @@ func (t *Translator) sourceTerm(sources []string) (string, bool) {
 	var alts []string
 	for _, name := range sources {
 		src, ok := t.cfg.Source(name)
-		if !ok || len(src.Match.Present) > 0 {
+		if !ok || len(src.Match.Present) > 0 || len(src.Match.Regex) > 0 {
 			return "", false
 		}
 		var conds []string

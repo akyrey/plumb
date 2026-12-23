@@ -7,6 +7,8 @@ export type FieldType = 'string' | 'int' | 'enum';
 export interface Match {
   equals?: Record<string, string>;
   prefix?: Record<string, string>;
+  /** Log Sources only (Go syntax); never in the timeline.jobs matches. */
+  regex?: Record<string, string>;
   present?: string[];
 }
 

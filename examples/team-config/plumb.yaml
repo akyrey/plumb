@@ -61,6 +61,13 @@ logSources:
     match:
       prefix: { logger: "app." }
     defaultColumns: [level, message, logger, request_id, account_id]
+  # Plain-text lines: match the whole line, @message, with a regex. This one
+  # takes a Laravel queue worker's output, whatever the job class.
+#  - name: worker
+#    label: Worker
+#    match:
+#      regex: { "@message": 'App\\Jobs\\\S+ \.{3,} .*(RUNNING|DONE|FAIL)\s*$' }
+#    defaultColumns: ["@message"]
 
 canonicalFields:
   request_id:

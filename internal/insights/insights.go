@@ -14,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
 
 	"github.com/akyrey/plumb/internal/awsx"
-	"github.com/akyrey/plumb/internal/fields"
 )
 
 // Insights service limits.
@@ -41,7 +40,7 @@ type API interface {
 
 // Classifier tags entries with their Log Source.
 type Classifier interface {
-	Classify(entry map[string]any) string
+	Classify(message string) string
 }
 
 // Request starts one query.
@@ -224,7 +223,7 @@ func (s *Service) rows(results [][]types.ResultField) ([]Row, []string) {
 			}
 		}
 		if msg, ok := row[FieldMessage]; ok && s.classifier != nil {
-			row[FieldSource] = s.classifier.Classify(fields.ParseMessage(msg))
+			row[FieldSource] = s.classifier.Classify(msg)
 		}
 		rows = append(rows, row)
 	}

@@ -61,8 +61,8 @@ func (f *fakeAPI) StopQuery(context.Context, *cloudwatchlogs.StopQueryInput, ...
 
 type fakeClassifier struct{}
 
-func (fakeClassifier) Classify(e map[string]any) string {
-	if e["type"] == "api_gateway" {
+func (fakeClassifier) Classify(message string) string {
+	if strings.Contains(message, `"api_gateway"`) {
 		return "gateway"
 	}
 	return "other"

@@ -300,6 +300,9 @@ func MatchExpression(m config.Match) string {
 	for _, k := range sortedKeys(m.Prefix) {
 		conds = append(conds, QuotePath(k)+" like /^"+regexEscape(m.Prefix[k])+"/")
 	}
+	for _, k := range sortedKeys(m.Regex) {
+		conds = append(conds, QuotePath(k)+" like "+regexLiteral(m.Regex[k]))
+	}
 	for _, p := range m.Present {
 		conds = append(conds, "ispresent("+QuotePath(p)+")")
 	}
@@ -308,6 +311,23 @@ func MatchExpression(m config.Match) string {
 
 func regexEscape(s string) string {
 	return strings.ReplaceAll(regexp.QuoteMeta(s), "/", `\/`)
+}
+
+// regexLiteral writes a regular expression as an Insights /…/ literal,
+// escaping the slashes that would end it.
+func regexLiteral(re string) string {
+	var b strings.Builder
+	b.WriteByte('/')
+	escaped := false
+	for _, r := range re {
+		if r == '/' && !escaped {
+			b.WriteByte('\\')
+		}
+		escaped = r == '\\' && !escaped
+		b.WriteRune(r)
+	}
+	b.WriteByte('/')
+	return b.String()
 }
 
 func sortedKeys(m map[string]string) []string {
