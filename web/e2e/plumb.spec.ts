@@ -273,6 +273,38 @@ test('saves the current query as a Saved Query', async ({ page }) => {
   await expect(page.getByTestId('saved-queries')).toContainText('E2E client errors');
 });
 
+test('folds Saved Queries named like folders and remembers it', async ({ page }) => {
+  await writeQuery(page);
+  for (const name of ['E2E SSO/title-1', 'E2E SSO/title-2']) {
+    await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save as Saved Query' });
+    await dialog.getByLabel('Name', { exact: true }).fill(name);
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  const list = page.getByTestId('saved-queries');
+  const folder = list.getByTestId('query-folder').filter({ hasText: 'E2E SSO' });
+  const title = list.getByRole('button', { name: 'title-1' });
+  await expect(folder).toHaveAttribute('aria-expanded', 'true');
+  await expect(folder).toContainText('2');
+  await expect(title).toBeVisible();
+
+  await folder.click();
+  await expect(title).toBeHidden();
+  await page.reload();
+  await expect(folder).toHaveAttribute('aria-expanded', 'false');
+  await expect(title).toBeHidden();
+
+  // Search finds what is in a closed folder, by its full name.
+  const search = page.getByPlaceholder('Search queries or tags');
+  await search.fill('sso/title-1');
+  await expect(list.getByRole('button', { name: 'E2E SSO/title-1' })).toBeVisible();
+  await search.fill('');
+
+  await folder.click();
+  await expect(title).toBeVisible();
+});
+
 test('opens a Saved Query without running it, in one tab, keeping its draft', async ({ page }) => {
   const runs: string[] = [];
   await expect(page.getByTestId('board-table')).toBeVisible({ timeout: 15_000 });

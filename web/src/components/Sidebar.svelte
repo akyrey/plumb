@@ -5,6 +5,7 @@
   import type { HistoryEntry, SavedTrail } from '../lib/types';
   import { layout } from '../lib/layout.svelte';
   import CollapseButton from './CollapseButton.svelte';
+  import QueryList from './QueryList.svelte';
 
   type Tab = 'queries' | 'history' | 'trails';
   let tab = $state<Tab>('queries');
@@ -14,15 +15,6 @@
   let loadError = $state('');
 
   const boot = $derived(session.boot!);
-  const favs = $derived(new Set(boot.favourites));
-  const queries = $derived(
-    boot.config.queries
-      .filter((q) => {
-        const s = search.trim().toLowerCase();
-        return !s || q.name.toLowerCase().includes(s) || q.id.includes(s) || q.tags?.some((t) => t.includes(s));
-      })
-      .toSorted((a, b) => Number(favs.has(b.id)) - Number(favs.has(a.id)) || a.name.localeCompare(b.name)),
-  );
 
   async function load(t: Tab) {
     tab = t;
@@ -78,24 +70,7 @@
 
   {#if tab === 'queries'}
     <input class="search" placeholder="Search queries or tags" bind:value={search} />
-    <ul data-testid="saved-queries">
-      {#each queries as q (q.id)}
-        <li>
-          <button class="ghost item" onclick={() => session.startFromSaved(q)} title={q.description ?? ''}>
-            <span class="name">{q.name}</span>
-            {#if q.tags?.length}<span class="tags muted">{q.tags.join(' · ')}</span>{/if}
-          </button>
-          <button
-            class="ghost star"
-            class:on={favs.has(q.id)}
-            aria-label="Favourite"
-            onclick={() => session.toggleFavourite(q.id)}>{favs.has(q.id) ? '★' : '☆'}</button
-          >
-        </li>
-      {:else}
-        <li class="muted empty">No Saved Queries {search ? 'match' : 'yet: add YAML files under queries/'}</li>
-      {/each}
-    </ul>
+    <QueryList {search} />
     <button
       class="new"
       onclick={() => session.newQuery()}
@@ -156,7 +131,6 @@
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tags { font-size: 11px; }
   .star { padding: 0 6px; color: var(--muted); }
-  .star.on { color: #eab308; }
   .empty { padding: 8px 4px; font-size: 12px; }
   .new { width: 100%; }
 </style>
