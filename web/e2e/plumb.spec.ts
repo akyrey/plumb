@@ -372,6 +372,43 @@ test('updates a Saved Query without running it', async ({ page }) => {
   await expect(page.getByTestId('revert-saved')).toHaveCount(0);
 });
 
+test('deletes a Saved Query after asking, unless something uses it', async ({ page }) => {
+  await writeQuery(page);
+  await page.getByRole('button', { name: 'Save as Saved Query…' }).click();
+  const save = page.getByRole('dialog', { name: 'Save as Saved Query' });
+  await save.getByLabel('Name', { exact: true }).fill('E2E to delete');
+  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(save).toBeHidden();
+
+  const list = page.getByTestId('saved-queries');
+  const row = list.getByRole('listitem').filter({ hasText: 'E2E to delete' });
+  await row.getByRole('button', { name: 'E2E to delete' }).click();
+  await expect(page.getByTestId('update-saved')).toBeVisible();
+  const text = await page.getByTestId('query-text').innerText();
+
+  const dialog = page.getByRole('alertdialog', { name: 'Delete Saved Query' });
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row).toBeVisible();
+
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  // Its tab stays, as a query of its own.
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('E2E to delete');
+  expect(await page.getByTestId('query-text').innerText()).toBe(text);
+  await expect(page.getByTestId('update-saved')).toHaveCount(0);
+
+  // The board and follow-ups open this one.
+  const used = list.getByRole('listitem').filter({ hasText: 'Logs of a Request Set' });
+  await used.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toContainText('still in use');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(used).toBeVisible();
+});
+
 test('colors, checks and completes the query', async ({ page }) => {
   await page.getByTestId('board').getByRole('button', { name: 'Write a query instead' }).click();
   const text = page.getByTestId('query-text');

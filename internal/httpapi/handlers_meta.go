@@ -171,11 +171,30 @@ func (s *Server) handleEditQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	path, err := config.EditQuery(s.state().cfg, id, req.Query)
+	s.finishQueryChange(w, id, path, err)
+}
+
+// handleDeleteQuery removes a Saved Query's file. Like handleSaveQuery it
+// never touches git.
+func (s *Server) handleDeleteQuery(w http.ResponseWriter, r *http.Request) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if !s.requireWritable(w) {
+		return
+	}
+	id := r.PathValue("id")
+	path, err := config.DeleteQuery(s.state().cfg, id)
+	s.finishQueryChange(w, id, path, err)
+}
+
+// finishQueryChange reports a refused change to a Saved Query, or loads the
+// config again after one that was written.
+func (s *Server) finishQueryChange(w http.ResponseWriter, id, path string, err error) {
 	switch {
 	case errors.Is(err, config.ErrQueryNotFound):
 		fail(w, http.StatusNotFound, CodeNotFound, err.Error())
 		return
-	case errors.Is(err, config.ErrQueryStale):
+	case errors.Is(err, config.ErrQueryStale), errors.Is(err, config.ErrQueryInUse):
 		fail(w, http.StatusConflict, CodeConflict, err.Error())
 		return
 	case err != nil:

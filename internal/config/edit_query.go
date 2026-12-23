@@ -26,20 +26,9 @@ var (
 // edit into the file of the Saved Query id of cfg, once the config is valid
 // with them. It returns the file's path; cfg itself is left as it is.
 func EditQuery(cfg *Config, id string, edit SavedQuery) (string, error) {
-	loaded, ok := findQuery(cfg, id)
-	if !ok {
-		return "", ErrQueryNotFound
-	}
-	path, data, err := readQuery(cfg.Dir, id)
+	path, data, onDisk, err := loadedQuery(cfg, id)
 	if err != nil {
 		return "", err
-	}
-	onDisk, err := parseQuery(path, data)
-	if err != nil {
-		return "", err
-	}
-	if !reflect.DeepEqual(onDisk, loaded) {
-		return "", ErrQueryStale
 	}
 	out, err := applyQuery(data, onDisk, edit)
 	if err != nil {
@@ -53,6 +42,27 @@ func EditQuery(cfg *Config, id string, edit SavedQuery) (string, error) {
 		return "", err
 	}
 	return path, writeAtomic(path, out)
+}
+
+// loadedQuery reads the file of the Saved Query id of cfg, refusing one that
+// is no longer what cfg was loaded from.
+func loadedQuery(cfg *Config, id string) (string, []byte, SavedQuery, error) {
+	loaded, ok := findQuery(cfg, id)
+	if !ok {
+		return "", nil, SavedQuery{}, ErrQueryNotFound
+	}
+	path, data, err := readQuery(cfg.Dir, id)
+	if err != nil {
+		return "", nil, SavedQuery{}, err
+	}
+	onDisk, err := parseQuery(path, data)
+	if err != nil {
+		return "", nil, SavedQuery{}, err
+	}
+	if !reflect.DeepEqual(onDisk, loaded) {
+		return "", nil, SavedQuery{}, ErrQueryStale
+	}
+	return path, data, onDisk, nil
 }
 
 func findQuery(cfg *Config, id string) (SavedQuery, bool) {

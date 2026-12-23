@@ -85,7 +85,7 @@ func TestSwitchToGitSourceMakesConfigReadOnly(t *testing.T) {
 	// Every way of writing to the team config is refused.
 	for _, req := range []struct{ method, path string }{
 		{"PUT", "/api/config/settings"}, {"PUT", "/api/config/file"}, {"POST", "/api/saved-queries"},
-		{"PUT", "/api/saved-queries/anything"},
+		{"PUT", "/api/saved-queries/anything"}, {"DELETE", "/api/saved-queries/anything"},
 	} {
 		rec, env := h.do(req.method, req.path, map[string]any{})
 		if rec.Code != http.StatusForbidden || env.Error == nil || env.Error.Code != CodeReadOnly {

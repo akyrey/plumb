@@ -321,6 +321,13 @@ class Session {
     return res.path;
   }
 
+  /** Deletes a Saved Query's file. Tabs opened from it stay, as ad-hoc queries. */
+  async deleteSaved(q: SavedQuery): Promise<string> {
+    const res = await del<{ path: string }>(`/api/saved-queries/${encodeURIComponent(q.id)}`);
+    await this.loadBootstrap(false);
+    return res.path;
+  }
+
   /** Opens a new tab on the board (or an empty query), keeping Environment, Apps and range. */
   newQuery() {
     if (!this.trail) return;

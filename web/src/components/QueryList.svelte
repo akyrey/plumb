@@ -2,6 +2,7 @@
   import { parseClosed, queryTree, toggled, type QueryLevel } from '../lib/queryFolders';
   import { session } from '../lib/session.svelte';
   import type { SavedQuery } from '../lib/types';
+  import DeleteQueryDialog from './DeleteQueryDialog.svelte';
 
   const STORAGE_KEY = 'plumb.queryFolders.closed.v1';
   const INDENT_PX = 14;
@@ -21,6 +22,7 @@
   const tree = $derived(queryTree(boot.config.queries.filter((q) => !favs.has(q.id))));
 
   let closed = $state(load());
+  let deleting = $state<SavedQuery | null>(null);
 
   function load(): string[] {
     try {
@@ -46,6 +48,13 @@
       <span class="name">{label}</span>
       {#if q.tags?.length}<span class="tags muted">{q.tags.join(' · ')}</span>{/if}
     </button>
+    <button
+      class="ghost star delete"
+      aria-label="Delete"
+      disabled={session.configReadOnly}
+      title={session.configReadOnly ? 'The team config comes from git and is read-only: delete Saved Queries in the repository' : `Delete “${q.name}”…`}
+      onclick={() => (deleting = q)}>✕</button
+    >
     <button class="ghost star" class:on={favs.has(q.id)} aria-label="Favourite" onclick={() => session.toggleFavourite(q.id)}
       >{favs.has(q.id) ? '★' : '☆'}</button
     >
@@ -87,6 +96,8 @@
   {/if}
 </ul>
 
+{#if deleting}<DeleteQueryDialog query={deleting} onclose={() => (deleting = null)} />{/if}
+
 <style>
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
   li { display: flex; align-items: stretch; }
@@ -99,5 +110,9 @@
   .tags { font-size: 11px; }
   .star { padding: 0 6px; color: var(--muted); }
   .star.on { color: #eab308; }
+  /* Kept out of the way until the row is pointed at or reached with the keyboard. */
+  @media (hover: hover) {
+    li:not(:hover, :focus-within) .delete { opacity: 0; }
+  }
   .empty { padding: 8px 4px; font-size: 12px; }
 </style>

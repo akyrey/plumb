@@ -567,6 +567,30 @@ func TestEditQuery(t *testing.T) {
 	}
 }
 
+func TestDeleteQuery(t *testing.T) {
+	h := newHarness(t, nil)
+	q := map[string]any{"name": "Mine", "query": "fields @message"}
+	if rec, _ := h.do("POST", "/api/saved-queries", map[string]any{"id": "mine", "query": q}); rec.Code != 200 {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	if rec, _ := h.do("DELETE", "/api/saved-queries/mine", nil); rec.Code != 200 {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(h.cfgDir, "queries", "mine.yaml")); !os.IsNotExist(err) {
+		t.Errorf("file still there: %v", err)
+	}
+	if _, env := h.do("GET", "/api/bootstrap", nil); strings.Contains(string(env.Data), `"Mine"`) {
+		t.Error("deleted query still loaded")
+	}
+	if rec, _ := h.do("DELETE", "/api/saved-queries/mine", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("delete again = %d", rec.Code)
+	}
+	// The example's follow-ups open it.
+	if rec, _ := h.do("DELETE", "/api/saved-queries/request-set-logs", nil); rec.Code != http.StatusConflict {
+		t.Errorf("in use = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestSaveQueryRejectsYmlTwin(t *testing.T) {
 	h := newHarness(t, nil)
 	os.WriteFile(filepath.Join(h.cfgDir, "queries", "twin.yml"), []byte("name: T\nquery: x\n"), 0o644)

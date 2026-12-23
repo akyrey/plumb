@@ -273,6 +273,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/request-sets", s.handleRequestSet)
 	api.HandleFunc("POST /api/saved-queries", s.handleSaveQuery)
 	api.HandleFunc("PUT /api/saved-queries/{id}", s.handleEditQuery)
+	api.HandleFunc("DELETE /api/saved-queries/{id}", s.handleDeleteQuery)
 	api.HandleFunc("POST /api/tail/preview", s.handleTailPreview)
 	api.HandleFunc("GET "+tailPath, s.handleTail)
 	api.HandleFunc("GET /api/history", s.handleHistory)
