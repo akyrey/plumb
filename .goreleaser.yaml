@@ -30,3 +30,7 @@ changelog:
   sort: asc
   filters:
     exclude: ["^docs:", "^test:", "^chore:"]
+
+release:
+  # Tags like v1.2.3-rc1 become GitHub pre-releases, not the latest release.
+  prerelease: auto
