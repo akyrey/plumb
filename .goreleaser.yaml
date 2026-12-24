@@ -1,4 +1,4 @@
-# Release builds: macOS and Linux, amd64 and arm64, with the UI embedded.
+# Release builds: macOS, Linux and Windows, amd64 and arm64, with the UI embedded.
 version: 2
 project_name: plumb
 
@@ -11,12 +11,15 @@ builds:
     binary: plumb
     env: [CGO_ENABLED=0]
     tags: [embedui]
-    goos: [darwin, linux]
+    goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
     ldflags: ["-s -w -X main.version={{.Version}}"]
 
 archives:
   - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files: [README.md, examples/**/*]
 

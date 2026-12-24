@@ -61,7 +61,7 @@ func (g Git) run(ctx context.Context, timeout time.Duration, dir string, args ..
 	cmd.Dir = dir
 	cmd.Env = gitEnv(os.Environ())
 	// No terminal for ssh to ask on (host keys, passphrases), and the whole
-	// process tree is stopped at the deadline (git_unix.go).
+	// process tree is stopped at the deadline (git_unix.go, git_windows.go).
 	isolate(cmd)
 	// ssh or a remote helper left running must not keep Run waiting.
 	cmd.WaitDelay = waitDelay

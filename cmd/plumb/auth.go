@@ -55,7 +55,7 @@ func sessionFromFlags(ctx context.Context, name string, args []string, noOpen *b
 	if !ok {
 		return nil, errNoSSO
 	}
-	return awsx.NewSession(active.Settings.SSO, keychain.System{Service: awsx.KeychainService}), nil
+	return awsx.NewSession(active.Settings.SSO, keychain.Open(awsx.KeychainService)), nil
 }
 
 // login signs in to AWS SSO from the terminal.

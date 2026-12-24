@@ -29,7 +29,7 @@ Vocabulary: see [GLOSSARY.md](../GLOSSARY.md). Decisions: see [docs/adr](adr/).
 Library choices:
 - **Go**: stdlib `net/http` (1.22+ routing), `aws-sdk-go-v2` (`cloudwatchlogs`, `sts`, `config`), `modernc.org/sqlite` (pure Go, so cross-compiling needs no cgo), `github.com/goccy/go-yaml`.
 - **Web**: SvelteKit static, TypeScript, uPlot (histogram and time series), a virtualised list for result rows.
-- **Release**: goreleaser plus GitHub Actions, building darwin/linux for amd64 and arm64.
+- **Release**: goreleaser plus GitHub Actions, building darwin/linux/windows for amd64 and arm64.
 
 IAM permissions each user needs: `logs:DescribeLogGroups`, `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery`, `logs:StartLiveTail`, `sts:GetCallerIdentity`.
 

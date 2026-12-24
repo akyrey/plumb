@@ -29,6 +29,8 @@ brew install --cask akyrey/tap/plumb
 
 **CLI only / Linux:** download the archive for your OS/arch from GitHub Releases, then put `plumb` on your `PATH`.
 
+**Windows** (CLI, with the UI in your browser): download the `windows` zip from GitHub Releases, extract it and run `plumb.exe serve` in a terminal. The binary isn't signed, so SmartScreen may warn the first time: choose **More info → Run anyway**.
+
 Building from source needs Go 1.27+ and Node 24+:
 
 ```sh
@@ -53,7 +55,7 @@ make build         # → bin/plumb (UI embedded)
 
    **Named sessions.** Like Leapp, you can keep several AWS connections and switch between them: the **☁** menu in the header shows the session in use and switches to another with one click; its **Manage sessions…** entry opens *AWS sessions*. Each session has an alias, an SSO start URL, SSO region, an account ID and role (both optional, see above), and an optional logs region. **Use** switches plumb to a session at once, with no restart. The `sso` section of `plumb.yaml` appears as the read-only *Team (plumb.yaml)* session and is used until you pick another. Sessions are personal: they live in your local plumb database. If neither exists, `plumb serve` still starts and asks you to add one. `plumb login`/`logout` act on the session in use.
 
-   Click **Sign in with AWS SSO** in the UI (or run `plumb login` beforehand), approve the request in the browser page that opens and check the code matches. plumb keeps the SSO tokens in your **OS keychain** (service `plumb`; macOS Keychain or the Linux Secret Service) and refreshes them on its own. Role credentials are only ever held in memory. plumb **never reads `~/.aws`** (config, credentials or the SSO cache) and ignores AWS credentials in environment variables. **Sign out** in the header (or `plumb logout`) ends the session and removes the tokens from the keychain.
+   Click **Sign in with AWS SSO** in the UI (or run `plumb login` beforehand), approve the request in the browser page that opens and check the code matches. plumb keeps the SSO tokens in your **OS keychain** (service `plumb`; macOS Keychain, the Linux Secret Service or Windows Credential Manager) and refreshes them on its own. Role credentials are only ever held in memory. plumb **never reads `~/.aws`** (config, credentials or the SSO cache) and ignores AWS credentials in environment variables. **Sign out** in the header (or `plumb logout`) ends the session and removes the tokens from the keychain.
 
    The permission set needs:
    `logs:DescribeLogGroups`, `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery`, `logs:StartLiveTail`, `sts:GetCallerIdentity`.
@@ -258,4 +260,4 @@ Code map:
 | `internal/demo` | In-memory CloudWatch fake for `--demo` and E2E tests |
 | `web/` | Svelte 5 frontend (`src/lib` is pure logic with unit tests) |
 
-Releases: push a `v*` tag. CI runs the tests, then goreleaser publishes darwin/linux binaries for amd64 and arm64.
+Releases: push a `v*` tag. CI runs the tests, then goreleaser publishes darwin/linux/windows binaries for amd64 and arm64.

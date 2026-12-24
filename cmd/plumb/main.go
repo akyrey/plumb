@@ -12,9 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	"runtime"
 	"syscall"
 	"time"
 
@@ -229,7 +227,7 @@ func backend(ctx context.Context, f serveFlags, cfg *config.Config, store *perso
 		b := demo.NewBackend(time.Now(), demoDays)
 		return httpapi.Deps{Logs: b, STS: b, Region: "demo", Tail: b}, nil
 	}
-	conn := awsx.NewConnection(keychain.System{Service: awsx.KeychainService})
+	conn := awsx.NewConnection(keychain.Open(awsx.KeychainService))
 	sessions, err := awsx.LoadSessions(ctx, store)
 	if err != nil {
 		return httpapi.Deps{}, err
@@ -281,19 +279,4 @@ func listen(ctx context.Context, srv *httpapi.Server, f serveFlags, stdout io.Wr
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
-}
-
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", url)
-	case "linux":
-		cmd = exec.Command("xdg-open", url)
-	default:
-		return
-	}
-	if err := cmd.Start(); err != nil {
-		slog.Warn("could not open browser", "err", err)
-	}
 }

@@ -21,7 +21,7 @@ func TestNormalizeAcceptsSources(t *testing.T) {
 			Source{Kind: KindGit, URL: "git@github.com:acme/team-config.git"}},
 		{"ssh url", Source{Kind: KindGit, URL: "ssh://git@host.example/acme/cfg.git", Branch: "release/2026"},
 			Source{Kind: KindGit, URL: "ssh://git@host.example/acme/cfg.git", Branch: "release/2026"}},
-		{"local path", Source{Kind: KindGit, URL: "/srv/git/cfg"}, Source{Kind: KindGit, URL: "/srv/git/cfg"}},
+		{"local path", Source{Kind: KindGit, URL: abs}, Source{Kind: KindGit, URL: abs}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -42,6 +42,7 @@ func TestNormalizeRejectsBadSources(t *testing.T) {
 		{"unknown kind", Source{Kind: "s3"}, "unknown team config source"},
 		{"empty folder", Source{Kind: KindFolder, Path: "  "}, "enter the folder"},
 		{"tilde folder", Source{Kind: KindFolder, Path: "~/team"}, "full path"},
+		{"tilde folder, Windows", Source{Kind: KindFolder, Path: `~\team`}, "full path"},
 		{"empty url", Source{Kind: KindGit}, "enter the URL"},
 		{"option injection", Source{Kind: KindGit, URL: "--upload-pack=touch /tmp/x"}, "not a git repository URL"},
 		{"ext transport", Source{Kind: KindGit, URL: "ext::sh -c touch% /tmp/x"}, "not a git repository URL"},
@@ -49,9 +50,9 @@ func TestNormalizeRejectsBadSources(t *testing.T) {
 		{"token in url", Source{Kind: KindGit, URL: "https://x-access-token:ghp_abc@github.com/acme/cfg.git"}, "password or token"},
 		{"user in https url", Source{Kind: KindGit, URL: "https://ghp_abc@github.com/acme/cfg.git"}, "user or token"},
 		{"relative url", Source{Kind: KindGit, URL: "team-config"}, "not a git repository URL"},
-		{"branch option", Source{Kind: KindGit, URL: "/srv/cfg", Branch: "-x"}, "not a valid branch"},
-		{"branch dots", Source{Kind: KindGit, URL: "/srv/cfg", Branch: "a..b"}, "not a valid branch"},
-		{"subdir escapes", Source{Kind: KindGit, URL: "/srv/cfg", Subdir: "../../etc"}, "inside the repository"},
+		{"branch option", Source{Kind: KindGit, URL: "https://example.com/cfg.git", Branch: "-x"}, "not a valid branch"},
+		{"branch dots", Source{Kind: KindGit, URL: "https://example.com/cfg.git", Branch: "a..b"}, "not a valid branch"},
+		{"subdir escapes", Source{Kind: KindGit, URL: "https://example.com/cfg.git", Subdir: "../../etc"}, "inside the repository"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

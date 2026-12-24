@@ -99,7 +99,7 @@ func normalizeFolder(s Source) (Source, error) {
 	if p == "" {
 		return Source{}, errors.New("enter the folder that contains plumb.yaml")
 	}
-	if strings.HasPrefix(p, "~/") || p == "~" {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
 		return Source{}, errors.New("write the folder as a full path: ~ is not expanded")
 	}
 	abs, err := filepath.Abs(p)

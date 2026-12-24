@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -230,7 +231,8 @@ func TestSaveMainWritesValidConfig(t *testing.T) {
 		t.Error("file not written")
 	}
 	info, _ := os.Stat(MainPath(dir))
-	if info.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits to keep.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, want the original 0600", info.Mode().Perm())
 	}
 }

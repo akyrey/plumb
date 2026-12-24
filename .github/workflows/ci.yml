@@ -23,6 +23,29 @@ jobs:
         if: failure()
         with: { name: playwright-traces, path: web/test-results }
 
+  windows:
+    # The CLI on Windows: Credential Manager, git, paths and file locking.
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: cd web && npm ci && npm run build
+      - name: Start plumb and load the UI
+        run: |
+          go build -tags embedui -o bin/plumb.exe ./cmd/plumb
+          ./bin/plumb.exe serve --demo --no-open --config examples/team-config &
+          page=$(curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:7878/)
+          script=$(grep -oE 'assets/[^"]+[.]js' <<< "$page" | head -1)
+          # A module script only runs when served as JavaScript.
+          curl -fsS -o /dev/null -w '%{content_type}' "http://localhost:7878/$script" | grep javascript
+          kill %1
+
   desktop:
     # The native app needs CGO and the macOS SDK, so it builds on macOS.
     runs-on: macos-latest
@@ -38,7 +61,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:

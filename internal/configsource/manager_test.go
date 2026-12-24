@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -217,7 +218,17 @@ func TestGitMissingSubdir(t *testing.T) {
 	}
 }
 
+// skipWithoutSymlinks skips on Windows, where git checks links out as plain
+// text files by default, so they can't lead anywhere.
+func skipWithoutSymlinks(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("git for Windows doesn't create symlinks by default")
+	}
+}
+
 func TestGitRefusesSymlinksOutOfTheClone(t *testing.T) {
+	skipWithoutSymlinks(t)
 	repo := gitRepo(t, "")
 	secret := filepath.Join(t.TempDir(), "secret.yaml")
 	if err := os.WriteFile(secret, []byte("name: secret\nquery: x\n"), 0o600); err != nil {
@@ -235,6 +246,7 @@ func TestGitRefusesSymlinksOutOfTheClone(t *testing.T) {
 }
 
 func TestGitAllowsSymlinksInsideTheClone(t *testing.T) {
+	skipWithoutSymlinks(t)
 	repo := gitRepo(t, "real")
 	if err := os.Symlink("real", filepath.Join(repo, "plumb")); err != nil {
 		t.Fatal(err)

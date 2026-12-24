@@ -1,5 +1,5 @@
 // Package keychain stores small secrets in the operating system's keychain
-// (macOS Keychain, Secret Service on Linux), so plumb never writes tokens to
+// (macOS Keychain, Secret Service on Linux, Credential Manager on Windows), so plumb never writes tokens to
 // plain files such as ~/.aws.
 package keychain
 
